@@ -323,41 +323,63 @@ snapper -c root create-config / 2>/dev/null || true
 systemctl enable --now snapper-timeline.timer
 systemctl enable --now snapper-cleanup.timer
 
-# 3. Script de mantenimiento manual
-echo " -> Creando script de mantenimiento en /usr/local/bin/mantenimiento..."
-cat << 'EOF' > /usr/local/bin/mantenimiento
+# 3. Script de mantenimiento manual y automático
+echo " -> Creando script de mantenimiento en /usr/local/sbin/mantenimiento..."
+mkdir -p /usr/local/sbin /usr/local/bin
+
+cat << 'EOF' > /usr/local/sbin/mantenimiento
 #!/bin/bash
+
+# Comprobar si se ejecuta como root (sudo)
+if [ "$EUID" -ne 0 ]; then
+    echo -e "\e[31m[ERROR]\e[0m Este script requiere permisos de administrador."
+    echo -e "Por favor, ejecútalo usando: \e[1msudo mantenimiento\e[0m"
+    exit 1
+fi
+
+set -e
+
 echo "=== Iniciando mantenimiento del sistema ==="
 
-echo "-> Actualizando Fedora..."
-dnf upgrade --refresh -y
+echo "-> 1. Actualizando paquetes generales de Fedora..."
+dnf upgrade --refresh -y --exclude="kernel-cachyos*"
 
-echo "-> Actualizando Flatpaks..."
+echo "-> 2. Comprobando actualizaciones del kernel CachyOS..."
+# Instala el nuevo kernel sin ejecutar el scriptlet posttrans que bloquea dnf
+dnf upgrade -y "kernel-cachyos*" --setopt=tsflags=noscripts
+
+echo "-> 3. Actualizando Flatpaks..."
 flatpak update -y
 
 if command -v akmods &>/dev/null; then
-    echo "-> Verificando módulos de NVIDIA..."
-    # [FIX] Compilar explícitamente para el kernel de CachyOS más reciente
+    echo "-> 4. Verificando y compilando módulos de NVIDIA..."
     KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core 2>/dev/null | sort -V | tail -n 1)
+    
     if [ -n "$KERNEL_CACHY" ]; then
-        akmods --force --kernels "$KERNEL_CACHY"
-        dracut --force --kver "$KERNEL_CACHY"
-    else
-        akmods --force
-        dracut --force
+        if ! rpm -qa | grep -q "kmod-nvidia-${KERNEL_CACHY}"; then
+            echo "   [!] Compilando driver NVIDIA para $KERNEL_CACHY (mostrando progreso)..."
+            akmods --verbose --kernels "$KERNEL_CACHY"
+            
+            echo "   [!] Regenerando imagen de arranque (initramfs)..."
+            dracut --force --hostonly --kver "$KERNEL_CACHY"
+        else
+            echo "   [OK] El módulo de NVIDIA ya está instalado para $KERNEL_CACHY."
+        fi
     fi
 fi
 
-echo "-> Limpiando kernels antiguos..."
+echo "-> 5. Limpiando kernels antiguos..."
 dnf remove --oldinstallonly --setopt installonly_limit=2 kernel-cachyos kernel-cachyos-core kernel-cachyos-modules -y 2>/dev/null || true
 dnf autoremove -y
 
-echo "-> Limpiando caché..."
+echo "-> 6. Limpiando caché..."
 dnf clean all
 
-echo "=== Mantenimiento completado ==="
+echo "=== Mantenimiento completado con éxito ==="
 EOF
-chmod +x /usr/local/bin/mantenimiento
+
+chmod +x /usr/local/sbin/mantenimiento
+ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
 
 # Paso 10: Diagnóstico
 echo -e "\n${VERDE}[10/10] Diagnóstico de arranque...${NC}"
