@@ -28,19 +28,50 @@ pausar() {
 }
 
 verificar_podman() {
-    if ! command -v podman &> /dev/null; then
-        echo -e "${ROJO}[X] Error: 'podman' no está instalado en este equipo.${NC}"
+    if command -v podman &> /dev/null; then
+        sudo systemctl enable --now podman.socket &>/dev/null || true
+        echo -e "${VERDE}[✓] El motor Podman ya está instalado y activo.${NC}"
+        return 0
+    fi
+
+    echo -e "${AMARILLO}[!] 'podman' no está instalado. Intentando instalarlo automáticamente...${NC}"
+
+    if command -v rpm-ostree &> /dev/null; then
+        echo -e "${ROJO}[X] Estás en un sistema atómico (rpm-ostree) sin Podman.${NC}"
+        echo -e "${AMARILLO}    Ejecuta 'rpm-ostree install podman' y reinicia el equipo antes de volver a usar este script.${NC}"
+        return 1
+    elif command -v dnf5 &> /dev/null; then
+        sudo dnf5 install -y podman
+    elif command -v dnf &> /dev/null; then
+        sudo dnf install -y podman
+    elif command -v apt-get &> /dev/null; then
+        sudo apt-get update && sudo apt-get install -y podman
+    elif command -v pacman &> /dev/null; then
+        sudo pacman -Sy --noconfirm podman
+    elif command -v zypper &> /dev/null; then
+        sudo zypper install -y podman
+    else
+        echo -e "${ROJO}[X] No se reconoció el gestor de paquetes. Instala 'podman' manualmente.${NC}"
         return 1
     fi
-    sudo systemctl enable --now podman.socket &>/dev/null || true
-    echo -e "${VERDE}[✓] El motor Podman está presente y activo.${NC}"
+
+    if command -v podman &> /dev/null; then
+        sudo systemctl enable --now podman.socket &>/dev/null || true
+        echo -e "${VERDE}[✓] Podman instalado y activado correctamente.${NC}"
+        return 0
+    else
+        echo -e "${ROJO}[X] Falló la instalación de 'podman'.${NC}"
+        return 1
+    fi
 }
 
 limpiar_todo() {
     echo -e "\n${ROJO}[-] Eliminando directorios residuales en $DIR_SALIDA...${NC}"
     sudo rm -rf "$DIR_SALIDA" "$CONFIG_TOML"
-    echo -e "${ROJO}[-] Ejecutando purga agresiva del motor Podman...${NC}"
-    sudo podman system prune --all --volumes --force
+    if command -v podman &> /dev/null; then
+        echo -e "${ROJO}[-] Ejecutando purga agresiva del motor Podman...${NC}"
+        sudo podman system prune --all --volumes --force
+    fi
     echo -e "${VERDE}[✓] Limpieza absoluta completada.${NC}"
     pausar
 }
