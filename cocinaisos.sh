@@ -15,6 +15,7 @@ IMAGE_URI="ghcr.io/rupeji/bazzite-kinetic:latest"
 BIB_IMAGE="quay.io/centos-bootc/bootc-image-builder:latest"
 DIR_SALIDA="$RUTA_DESTINO/CustomBazzite"
 CONFIG_TOML="/tmp/bazzite-kinetic-builder-config.toml"
+REPOS_JSON="/tmp/bazzite-45.json"
 
 VERDE='\033[0;32m'
 AZUL='\033[0;34m'
@@ -66,8 +67,8 @@ verificar_podman() {
 }
 
 limpiar_todo() {
-    echo -e "\n${ROJO}[-] Eliminando directorios residuales en $DIR_SALIDA...${NC}"
-    sudo rm -rf "$DIR_SALIDA" "$CONFIG_TOML"
+    echo -e "\n${ROJO}[-] Eliminando directorios y archivos temporales...${NC}"
+    sudo rm -rf "$DIR_SALIDA" "$CONFIG_TOML" "$REPOS_JSON"
     if command -v podman &> /dev/null; then
         echo -e "${ROJO}[-] Ejecutando purga agresiva del motor Podman...${NC}"
         sudo podman system prune --all --volumes --force
@@ -105,6 +106,17 @@ hornear_iso() {
 
     mkdir -p "$DIR_SALIDA"
 
+    echo -e "${AZUL}[+] Sincronizando constructor bootc-image-builder...${NC}"
+    sudo podman pull "$BIB_IMAGE"
+
+    echo -e "${AZUL}[+] Mapeando repositorios de Fedora 45 para compatibilidad con Bazzite-45...${NC}"
+    if ! sudo podman run --rm --entrypoint cat "$BIB_IMAGE" /usr/share/bootc-image-builder/repos/fedora-45.json > "$REPOS_JSON"; then
+        echo -e "${ROJO}[X] No se pudo extraer la definición de repositorios fedora-45.json del builder.${NC}"
+        rm -f "$REPOS_JSON"
+        pausar
+        return
+    fi
+
     echo -e "${AZUL}[+] Generando configuración de Anaconda + bootc switch...${NC}"
     cat << EOF > "$CONFIG_TOML"
 [customizations.installer.kickstart]
@@ -134,11 +146,12 @@ EOF
     if sudo podman run \
       --rm -it \
       --privileged \
-      --pull=always \
+      --pull=never \
       --net=host \
       --security-opt label=type:unconfined_t \
       -v /var/lib/containers/storage:/var/lib/containers/storage \
       -v "$CONFIG_TOML":/config.toml:ro \
+      -v "$REPOS_JSON":/usr/share/bootc-image-builder/repos/bazzite-45.json:ro \
       -v "$DIR_SALIDA":/output \
       "$BIB_IMAGE" \
       --config /config.toml \
@@ -151,12 +164,12 @@ EOF
             sudo mv "$DIR_SALIDA/bootiso/install.iso" "$DIR_SALIDA/bootiso/CustomBazzite.iso"
         fi
         sudo chown -R "$USER:$USER" "$DIR_SALIDA" >/dev/null 2>&1 || true
-        rm -f "$CONFIG_TOML"
+        rm -f "$CONFIG_TOML" "$REPOS_JSON"
 
         echo -e "\n${VERDE}[✓] ¡ISO CustomBazzite.iso horneada con éxito!${NC}"
         echo -e "Tu instalador definitivo te espera en: ${VERDE}$DIR_SALIDA/bootiso/CustomBazzite.iso${NC}"
     else
-        rm -f "$CONFIG_TOML"
+        rm -f "$CONFIG_TOML" "$REPOS_JSON"
         echo -e "\n${ROJO}[X] La compilación de la ISO ha fallado.${NC}"
     fi
     pausar
