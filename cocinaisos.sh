@@ -12,10 +12,10 @@ if [ -z "$RUTA_DESTINO" ] || [ "$RUTA_DESTINO" = "/" ]; then
 fi
 
 IMAGE_URI="ghcr.io/rupeji/bazzite-kinetic:latest"
+TEMP_IMAGE="localhost/bazzite-kinetic-iso-prep:latest"
 BIB_IMAGE="quay.io/centos-bootc/bootc-image-builder:latest"
 DIR_SALIDA="$RUTA_DESTINO/CustomBazzite"
 CONFIG_TOML="/tmp/bazzite-kinetic-builder-config.toml"
-REPOS_JSON="/tmp/bazzite-45.json"
 
 VERDE='\033[0;32m'
 AZUL='\033[0;34m'
@@ -68,8 +68,9 @@ verificar_podman() {
 
 limpiar_todo() {
     echo -e "\n${ROJO}[-] Eliminando directorios y archivos temporales...${NC}"
-    sudo rm -rf "$DIR_SALIDA" "$CONFIG_TOML" "$REPOS_JSON"
+    sudo rm -rf "$DIR_SALIDA" "$CONFIG_TOML"
     if command -v podman &> /dev/null; then
+        sudo podman rmi -f "$TEMP_IMAGE" &>/dev/null || true
         echo -e "${ROJO}[-] Ejecutando purga agresiva del motor Podman...${NC}"
         sudo podman system prune --all --volumes --force
     fi
@@ -94,7 +95,6 @@ hornear_iso() {
     echo -e "\n${AZUL}[+] Preparando entorno y carpetas en $DIR_SALIDA...${NC}"
     verificar_podman || { pausar; return; }
 
-    # Avisar si el sistema de archivos destino es FAT32 (límite de 4 GiB)
     local fs_tipo
     fs_tipo=$(df -PT "$RUTA_DESTINO" | awk 'NR==2 {print $2}')
     if [ "$fs_tipo" = "vfat" ]; then
@@ -106,13 +106,16 @@ hornear_iso() {
 
     mkdir -p "$DIR_SALIDA"
 
-    echo -e "${AZUL}[+] Sincronizando constructor bootc-image-builder...${NC}"
-    sudo podman pull "$BIB_IMAGE"
+    # Asegurar que la imagen base esté descargada en almacenamiento root de Podman
+    if ! sudo podman image exists "$IMAGE_URI"; then
+        echo -e "${AMARILLO}[+] Descargando imagen base $IMAGE_URI...${NC}"
+        sudo podman pull "$IMAGE_URI" || { echo -e "${ROJO}[X] Error al descargar la imagen.${NC}"; pausar; return; }
+    fi
 
-    echo -e "${AZUL}[+] Mapeando repositorios de Fedora 45 para compatibilidad con Bazzite-45...${NC}"
-    if ! sudo podman run --rm --entrypoint cat "$BIB_IMAGE" /usr/share/bootc-image-builder/repos/fedora-45.json > "$REPOS_JSON"; then
-        echo -e "${ROJO}[X] No se pudo extraer la definición de repositorios fedora-45.json del builder.${NC}"
-        rm -f "$REPOS_JSON"
+    # Parche temporal de os-release (ID=bazzite -> ID=fedora) para que bootc-image-builder use los repos de fedora-45
+    echo -e "${AZUL}[+] Preparando capa temporal compatible con bootc-image-builder (fedora-45)...${NC}"
+    if ! printf 'FROM %s\nRUN sed -i "s/^ID=bazzite/ID=fedora/" /usr/lib/os-release\n' "$IMAGE_URI" | sudo podman build -t "$TEMP_IMAGE" -; then
+        echo -e "${ROJO}[X] Error al preparar la imagen temporal para la ISO.${NC}"
         pausar
         return
     fi
@@ -146,30 +149,29 @@ EOF
     if sudo podman run \
       --rm -it \
       --privileged \
-      --pull=never \
+      --pull=always \
       --net=host \
-      --security-opt label=type:unconfined_t \
       -v /var/lib/containers/storage:/var/lib/containers/storage \
       -v "$CONFIG_TOML":/config.toml:ro \
-      -v "$REPOS_JSON":/usr/share/bootc-image-builder/repos/bazzite-45.json:ro \
       -v "$DIR_SALIDA":/output \
       "$BIB_IMAGE" \
       --config /config.toml \
       --type iso \
       --rootfs btrfs \
-      --use-librepo=True \
-      "$IMAGE_URI"; then
+      "$TEMP_IMAGE"; then
 
         if [ -f "$DIR_SALIDA/bootiso/install.iso" ]; then
             sudo mv "$DIR_SALIDA/bootiso/install.iso" "$DIR_SALIDA/bootiso/CustomBazzite.iso"
         fi
         sudo chown -R "$USER:$USER" "$DIR_SALIDA" >/dev/null 2>&1 || true
-        rm -f "$CONFIG_TOML" "$REPOS_JSON"
+        sudo podman rmi -f "$TEMP_IMAGE" &>/dev/null || true
+        rm -f "$CONFIG_TOML"
 
         echo -e "\n${VERDE}[✓] ¡ISO CustomBazzite.iso horneada con éxito!${NC}"
         echo -e "Tu instalador definitivo te espera en: ${VERDE}$DIR_SALIDA/bootiso/CustomBazzite.iso${NC}"
     else
-        rm -f "$CONFIG_TOML" "$REPOS_JSON"
+        sudo podman rmi -f "$TEMP_IMAGE" &>/dev/null || true
+        rm -f "$CONFIG_TOML"
         echo -e "\n${ROJO}[X] La compilación de la ISO ha fallado.${NC}"
     fi
     pausar
