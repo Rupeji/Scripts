@@ -455,16 +455,22 @@ chmod 0750 /var/lib/greetd /var/lib/noctalia-greeter
 SESSION_BIN="/usr/bin/noctalia-greeter-session"
 [ ! -x "$SESSION_BIN" ] && [ -x "/usr/local/bin/noctalia-greeter-session" ] && SESSION_BIN="/usr/local/bin/noctalia-greeter-session"
 
-# 3. Escribir /etc/greetd/config.toml con arranque limpio
+# 3. Escribir /etc/greetd/config.toml (adaptado automáticamente si es VM o hardware real)
 mkdir -p /etc/greetd
 [ -f /etc/greetd/config.toml ] && cp -a /etc/greetd/config.toml /etc/greetd/config.toml.bak
+
+GREETER_CMD="${SESSION_BIN}"
+if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+    echo " -> Entorno virtual detectado: activando modo compatible wlroots (WLR_DRM_NO_ATOMIC=1)..."
+    GREETER_CMD="/usr/bin/env WLR_DRM_NO_ATOMIC=1 WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 ${SESSION_BIN}"
+fi
 
 cat <<EOF > /etc/greetd/config.toml
 [terminal]
 vt = 1
 
 [default_session]
-command = "${SESSION_BIN}"
+command = "${GREETER_CMD}"
 user = "greeter"
 EOF
 
