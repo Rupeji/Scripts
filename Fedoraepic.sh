@@ -99,16 +99,10 @@ dnf makecache --refresh
 # Paso 3: Aplicaciones base + pila mínima de escritorio Wayland (para Fedora Minimal)
 echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, audio, portales y herramientas...${NC}"
 dnf5 install -y \
-    kineticwe kineticwe-greeter greetd \
+    kineticwe kineticwe-greeter \
     qt5ct qt6ct \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter luciole-git 7zip git tar curl \
-    pipewire pipewire-alsa pipewire-pulseaudio wireplumber \
-    polkit xorg-x11-server-Xwayland xdg-desktop-portal xdg-desktop-portal-gtk xdg-user-dirs \
-    gvfs gvfs-smb udisks2 bluez NetworkManager-wifi \
-    google-noto-sans-fonts google-noto-emoji-fonts policycoreutils-python-utils
-
-# Fuentes opcionales (no fallan si cambia el nombre del paquete en futuras versiones)
-dnf5 install -y --skip-unavailable adwaita-sans-fonts dejavu-sans-fonts || true
+    xdg-user-dirs policycoreutils-python-utils
 
 dnf remove alacritty -y || true
 
