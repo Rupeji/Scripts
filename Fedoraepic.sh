@@ -599,7 +599,7 @@ echo "=== Mantenimiento completado con éxito ==="
 EOF
 
 chmod +x /usr/local/sbin/mantenimiento
-ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
+[ /usr/local/sbin/mantenimiento -ef /usr/local/bin/mantenimiento ] || ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
 
 # Temporizador mensual automático (systemd timer)
 echo " -> Programando ejecución mensual automática..."
