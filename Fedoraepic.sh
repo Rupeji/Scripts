@@ -437,9 +437,9 @@ for cfg in \
 done
 
 # ==============================================================================
-# PASO 8: GREETD, DRIVERS NVIDIA, FLATPAK E INITRAMFS (CORREGIDO SELINUX)
+# PASO 8: , DRIVERS NVIDIA, FLATPAK E INITRAMFS (CORREGIDO SELINUX)
 # ==============================================================================
-echo -e "\n${VERDE}[8/10] Configurando greetd, drivers, Bambu Studio e initramfs...${NC}"
+echo -e "\n${VERDE}[8/10] Configurando , drivers, Bambu Studio e initramfs...${NC}"
 
 # 1. Usar /var/lib/greetd como HOME nativo de 'greeter' (evita Permission denied os error 13)
 mkdir -p /var/lib/greetd /var/lib/noctalia-greeter
