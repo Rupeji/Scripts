@@ -437,20 +437,25 @@ for cfg in \
 done
 
 # ==============================================================================
-# PASO 7: CONFIGURACIÓN DE GREETD Y NOCTALIA-GREETER (GENÉRICO PARA CUALQUIER USUARIO)
+# PASO 8: GREETD, DRIVERS NVIDIA, FLATPAK E INITRAMFS (CORREGIDO SELINUX)
 # ==============================================================================
-echo " -> Configurando greetd + noctalia-greeter y arranque gráfico..."
+echo -e "\n${VERDE}[8/10] Configurando greetd, drivers, Bambu Studio e initramfs...${NC}"
 
-# 1. Crear el usuario de sistema 'greeter' si el paquete RPM no lo creó
+# 1. Usar /var/lib/greetd como HOME nativo de 'greeter' (evita Permission denied os error 13)
+mkdir -p /var/lib/greetd /var/lib/noctalia-greeter
 if ! id -u greeter >/dev/null 2>&1; then
-    useradd -r -s /usr/bin/nologin -d /var/lib/noctalia-greeter greeter
+    useradd -r -s /usr/bin/nologin -d /var/lib/greetd greeter
+else
+    usermod -d /var/lib/greetd greeter
 fi
+chown -R greeter:greeter /var/lib/greetd /var/lib/noctalia-greeter
+chmod 0750 /var/lib/greetd /var/lib/noctalia-greeter
 
 # 2. Localizar dinámicamente el binario de sesión
 SESSION_BIN="/usr/bin/noctalia-greeter-session"
 [ ! -x "$SESSION_BIN" ] && [ -x "/usr/local/bin/noctalia-greeter-session" ] && SESSION_BIN="/usr/local/bin/noctalia-greeter-session"
 
-# 3. Escribir /etc/greetd/config.toml (respaldando si ya existía)
+# 3. Escribir /etc/greetd/config.toml con arranque limpio
 mkdir -p /etc/greetd
 [ -f /etc/greetd/config.toml ] && cp -a /etc/greetd/config.toml /etc/greetd/config.toml.bak
 
@@ -459,39 +464,60 @@ cat <<EOF > /etc/greetd/config.toml
 vt = 1
 
 [default_session]
-command = "${SESSION_BIN} -- --session KineticWE"
+command = "${SESSION_BIN}"
 user = "greeter"
 EOF
 
-# 4. Ejecutar el configurador oficial del paquete (parchea /etc/pam.d/greetd,
-#    crea /var/lib/noctalia-greeter con chmod 0750 y genera greeter.toml/sync.toml)
+# 4. Ejecutar configurador oficial y re-asegurar directorio HOME /var/lib/greetd
 if [ -x /usr/share/noctalia-greeter/setup_greeter_system.sh ]; then
-    GREETER_USER="greeter" /usr/share/noctalia-greeter/setup_greeter_system.sh
+    GREETER_USER="greeter" /usr/share/noctalia-greeter/setup_greeter_system.sh || true
 elif command -v noctalia-greeter-apply-appearance >/dev/null 2>&1; then
-    GREETER_USER="greeter" noctalia-greeter-apply-appearance --setup-system
-else
-    mkdir -p /var/lib/noctalia-greeter
-    chmod 0750 /var/lib/noctalia-greeter
-    chown -R greeter:greeter /var/lib/noctalia-greeter
+    GREETER_USER="greeter" noctalia-greeter-apply-appearance --setup-system || true
 fi
+usermod -d /var/lib/greetd greeter
+chown -R greeter:greeter /var/lib/greetd /var/lib/noctalia-greeter
+chmod 0750 /var/lib/greetd /var/lib/noctalia-greeter
 
-# 5. Habilitar sincronización de tema/wallpaper sin contraseña para el usuario real detectado
+# 5. Habilitar sincronización sin contraseña para el usuario real detectado
 if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ] && command -v noctalia-greeter >/dev/null 2>&1; then
     noctalia-greeter passwordless-sync enable "$TARGET_USER" || true
 fi
 
-# 6. Contextos SELinux (vital en Fedora para que greetd ejecute el compositor)
+# 6. Etiquetas SELinux (vital en Fedora para que greetd acceda a /var/lib/greetd y /var/lib/noctalia-greeter)
+if command -v semanage >/dev/null 2>&1; then
+    semanage fcontext -a -t xdm_var_lib_t "/var/lib/noctalia-greeter(/.*)?" 2>/dev/null || \
+    semanage fcontext -m -t xdm_var_lib_t "/var/lib/noctalia-greeter(/.*)?" 2>/dev/null || true
+fi
 if command -v restorecon >/dev/null 2>&1; then
-    restorecon -Rv /etc/greetd /var/lib/noctalia-greeter /usr/bin/noctalia-greeter* /usr/local/bin/noctalia-greeter* 2>/dev/null || true
+    restorecon -Rv /etc/greetd /var/lib/greetd /var/lib/noctalia-greeter /usr/bin/noctalia-greeter* /usr/local/bin/noctalia-greeter* 2>/dev/null || true
 fi
 
-# 7. Habilitar arranque gráfico y el servicio greetd
 systemctl set-default graphical.target
 systemctl enable greetd.service
+
+# 7. Compilar módulo NVIDIA (solo perfil 1)
+if [ "$INSTALAR_NVIDIA" = true ]; then
+    echo " -> Compilando módulo NVIDIA para CachyOS..."
+    KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
+    akmods --force --kernels "$KERNEL_CACHY"
+else
+    echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
+fi
+
+# 8. Bambu Studio y sincronización Flatpak
+echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
+flatpak install -y flathub com.bambulab.BambuStudio
+flatpak update -y
+
+# 9. Regenerar initramfs para CachyOS y ajustar GRUB
+echo " -> Regenerando initramfs en modo hostonly para CachyOS..."
+KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
+dracut --force --hostonly --kver "$KERNEL_CACHY"
 
 echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
 grub2-mkconfig -o /boot/grub2/grub.cfg
+
 
 # ============================================================
 # NUEVOS PASOS DE AUTOMATIZACIÓN Y MANTENIMIENTO
