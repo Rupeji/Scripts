@@ -437,71 +437,14 @@ for cfg in \
 done
 
 # ==============================================================================
-# PASO 8: , DRIVERS NVIDIA, FLATPAK E INITRAMFS (CORREGIDO SELINUX)
+# PASO 8: DRIVERS NVIDIA, FLATPAK E INITRAMFS
 # ==============================================================================
-echo -e "\n${VERDE}[8/10] Configurando , drivers, Bambu Studio e initramfs...${NC}"
-
-# 1. Usar /var/lib/greetd como HOME nativo de 'greeter' (evita Permission denied os error 13)
-mkdir -p /var/lib/greetd /var/lib/noctalia-greeter
-if ! id -u greeter >/dev/null 2>&1; then
-    useradd -r -s /usr/bin/nologin -d /var/lib/greetd greeter
-else
-    usermod -d /var/lib/greetd greeter
-fi
-chown -R greeter:greeter /var/lib/greetd /var/lib/noctalia-greeter
-chmod 0750 /var/lib/greetd /var/lib/noctalia-greeter
-
-# 2. Localizar dinámicamente el binario de sesión
-SESSION_BIN="/usr/bin/noctalia-greeter-session"
-[ ! -x "$SESSION_BIN" ] && [ -x "/usr/local/bin/noctalia-greeter-session" ] && SESSION_BIN="/usr/local/bin/noctalia-greeter-session"
-
-# 3. Escribir /etc/greetd/config.toml (adaptado automáticamente si es VM o hardware real)
-mkdir -p /etc/greetd
-[ -f /etc/greetd/config.toml ] && cp -a /etc/greetd/config.toml /etc/greetd/config.toml.bak
-
-GREETER_CMD="${SESSION_BIN}"
-if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
-    echo " -> Entorno virtual detectado: activando modo compatible wlroots (WLR_DRM_NO_ATOMIC=1)..."
-    GREETER_CMD="/usr/bin/env WLR_DRM_NO_ATOMIC=1 WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 ${SESSION_BIN}"
-fi
-
-cat <<EOF > /etc/greetd/config.toml
-[terminal]
-vt = 1
-
-[default_session]
-command = "${GREETER_CMD}"
-user = "greeter"
-EOF
-
-# 4. Ejecutar configurador oficial y re-asegurar directorio HOME /var/lib/greetd
-if [ -x /usr/share/noctalia-greeter/setup_greeter_system.sh ]; then
-    GREETER_USER="greeter" /usr/share/noctalia-greeter/setup_greeter_system.sh || true
-elif command -v noctalia-greeter-apply-appearance >/dev/null 2>&1; then
-    GREETER_USER="greeter" noctalia-greeter-apply-appearance --setup-system || true
-fi
-usermod -d /var/lib/greetd greeter
-chown -R greeter:greeter /var/lib/greetd /var/lib/noctalia-greeter
-chmod 0750 /var/lib/greetd /var/lib/noctalia-greeter
-
-# 5. Habilitar sincronización sin contraseña para el usuario real detectado
-if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ] && command -v noctalia-greeter >/dev/null 2>&1; then
-    noctalia-greeter passwordless-sync enable "$TARGET_USER" || true
-fi
-
-# 6. Etiquetas SELinux (vital en Fedora para que greetd acceda a /var/lib/greetd y /var/lib/noctalia-greeter)
-if command -v semanage >/dev/null 2>&1; then
-    semanage fcontext -a -t xdm_var_lib_t "/var/lib/noctalia-greeter(/.*)?" 2>/dev/null || \
-    semanage fcontext -m -t xdm_var_lib_t "/var/lib/noctalia-greeter(/.*)?" 2>/dev/null || true
-fi
-if command -v restorecon >/dev/null 2>&1; then
-    restorecon -Rv /etc/greetd /var/lib/greetd /var/lib/noctalia-greeter /usr/bin/noctalia-greeter* /usr/local/bin/noctalia-greeter* 2>/dev/null || true
-fi
+echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
 systemctl set-default graphical.target
 systemctl enable greetd.service
 
-# 7. Compilar módulo NVIDIA (solo perfil 1)
+# Compilar módulo NVIDIA (solo perfil 1)
 if [ "$INSTALAR_NVIDIA" = true ]; then
     echo " -> Compilando módulo NVIDIA para CachyOS..."
     KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
@@ -510,12 +453,12 @@ else
     echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
 fi
 
-# 8. Bambu Studio y sincronización Flatpak
+# Bambu Studio y sincronización Flatpak
 echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
 flatpak install -y flathub com.bambulab.BambuStudio
 flatpak update -y
 
-# 9. Regenerar initramfs para CachyOS y ajustar GRUB
+# Regenerar initramfs para CachyOS y ajustar GRUB
 echo " -> Regenerando initramfs en modo hostonly para CachyOS..."
 KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
 dracut --force --hostonly --kver "$KERNEL_CACHY"
