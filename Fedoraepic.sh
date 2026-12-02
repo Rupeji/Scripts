@@ -435,8 +435,11 @@ done
 # ==============================================================================
 echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
-systemctl set-default graphical.target
-systemctl enable greetd.service
+echo " -> Configurando Noctalia Greeter de forma automática..."
+yes | kineticwe-setup-greeter || true
+
+#systemctl set-default graphical.target
+#systemctl enable greetd.service
 
 # Compilar módulo NVIDIA (solo perfil 1)
 if [ "$INSTALAR_NVIDIA" = true ]; then
