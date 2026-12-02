@@ -435,6 +435,36 @@ done
 # ==============================================================================
 echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
+# 1. Configurar directorios, permisos y bloqueo de portales para greetd
+cat << 'EOF' > /usr/lib/tmpfiles.d/kinetic-greeter.conf
+d /var/lib/greetd 0755 greetd greetd -
+d /var/lib/greetd/.config 0755 greetd greetd -
+d /var/lib/greetd/.config/systemd 0755 greetd greetd -
+d /var/lib/greetd/.config/systemd/user 0755 greetd greetd -
+L+ /var/lib/greetd/.config/systemd/user/xdg-desktop-portal.service - - - - /dev/null
+d /var/lib/noctalia-greeter 0750 greetd greetd -
+Z /var/lib/noctalia-greeter - - -
+EOF
+
+systemd-tmpfiles --create /usr/lib/tmpfiles.d/kinetic-greeter.conf
+
+# 2. Configurar /etc/greetd/config.toml
+mkdir -p /etc/greetd
+cat << 'EOF' > /etc/greetd/config.toml
+[terminal]
+vt = 2
+
+[default_session]
+command = "/usr/bin/noctalia-greeter-session -- --session KineticWE"
+user = "greetd"
+EOF
+
+# 3. Contexto SELinux
+semanage fcontext -a -t xdm_var_lib_t '/var/lib/noctalia-greeter(/.*)?' 2>/dev/null || true
+restorecon -Rv /var/lib/noctalia-greeter 2>/dev/null || true
+
+# 4. Activar entorno gráfico y greetd
+systemctl disable sddm.service gdm.service 2>/dev/null || true
 systemctl set-default graphical.target
 systemctl enable greetd.service
 
