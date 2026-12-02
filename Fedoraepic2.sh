@@ -249,11 +249,36 @@ zram-size = min(ram, 16384)
 compression-algorithm = zstd
 EOF
 
-echo " -> Aplicando parámetros de memoria gaming..."
+echo " -> Aplicando parámetros de memoria, red BBR, discos NVMe, shaders y game-perf..."
 cat << 'EOF' > /etc/sysctl.d/99-gaming-kinetic.conf
 vm.max_map_count = 2147483642
 vm.swappiness = 100
 kernel.nmi_watchdog = 0
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.core.netdev_max_backlog = 16384
+net.ipv4.tcp_fastopen = 3
+EOF
+
+mkdir -p /etc/udev/rules.d
+cat << 'EOF' > /etc/udev/rules.d/60-ioschedulers.rules
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+EOF
+
+mkdir -p /etc/environment.d
+cat << 'EOF' > /etc/environment.d/90-gaming-shaders.conf
+MESA_SHADER_CACHE_MAX_SIZE=12G
+__GL_SHADER_DISK_CACHE=1
+__GL_SHADER_DISK_CACHE_SIZE=10737418240
+__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+EOF
+
+mkdir -p /etc/NetworkManager/conf.d
+cat << 'EOF' > /etc/NetworkManager/conf.d/99-wifi-powersave.conf
+[connection]
+wifi.powersave = 2
 EOF
 
 echo " -> Configurando THP en modo madvise..."
@@ -282,7 +307,7 @@ systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
 echo " -> Deshabilitando servicios innecesarios (iSCSI)..."
 systemctl disable iscsi-onboot.service iscsi-starter.service 2>/dev/null || true
 
-# Habilitar red, Bluetooth y audio de usuario en Minimal
+# Habilitar red, Bluetooth y audio de usuario
 systemctl enable NetworkManager.service bluetooth.service 2>/dev/null || true
 
 if ! grep -q "^exclude=kernel " /etc/dnf/dnf.conf; then
@@ -298,9 +323,117 @@ fi
 
 # Paso 6: Aplicaciones de Gaming
 echo -e "\n${VERDE}[6/10] Instalando aplicaciones de juegos...${NC}"
-dnf install -y discord protonplus steam mangohud gamescope
+dnf install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 dnf swap ffmpeg-free ffmpeg --allowerasing -y
 dnf install @multimedia --setopt="install_weak_deps=False" --exclude=PackageKit-gstreamer-plugin -y
+
+cat << 'EOF' > /usr/bin/game-perf
+#!/usr/bin/env python3
+import os
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+
+
+def hold_power_profile():
+    try:
+        from gi.repository import Gio, GLib
+
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        for name, path in (
+            ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+            ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
+        ):
+            try:
+                res = bus.call_sync(
+                    name,
+                    path,
+                    name,
+                    "HoldProfile",
+                    GLib.Variant("(sss)", ("performance", "Gaming via game-perf", "game-perf")),
+                    GLib.VariantType("(u)"),
+                    Gio.DBusCallFlags.NONE,
+                    2000,
+                    None,
+                )
+                cookie = res.unpack()[0]
+                return bus, name, path, cookie
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def release_power_profile(hold):
+    if not hold:
+        return
+    bus, name, path, cookie = hold
+    try:
+        from gi.repository import Gio, GLib
+
+        bus.call_sync(
+            name,
+            path,
+            name,
+            "ReleaseProfile",
+            GLib.Variant("(u)", (cookie,)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+        )
+    except Exception:
+        pass
+
+
+def open_dma_latency():
+    try:
+        fd = os.open("/dev/cpu_dma_latency", os.O_WRONLY)
+        os.write(fd, struct.pack("i", 0))
+        return fd
+    except OSError:
+        return None
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Uso: game-perf <comando> [args...]", file=sys.stderr)
+        sys.exit(1)
+
+    cmd = sys.argv[1:]
+    if shutil.which("gamemoderun"):
+        cmd = ["gamemoderun", *cmd]
+
+    hold = hold_power_profile()
+    dma_fd = open_dma_latency()
+    proc = None
+
+    def handle_signal(signum, _frame):
+        if proc and proc.poll() is None:
+            proc.send_signal(signum)
+
+    signal.signal(signal.SIGTERM, handle_signal)
+    signal.signal(signal.SIGHUP, handle_signal)
+
+    try:
+        proc = subprocess.Popen(cmd)
+        sys.exit(proc.wait())
+    finally:
+        if dma_fd is not None:
+            try:
+                os.close(dma_fd)
+            except OSError:
+                pass
+        release_power_profile(hold)
+
+
+if __name__ == "__main__":
+    main()
+EOF
+chmod 755 /usr/bin/game-perf
 
 echo " -> Instalando drivers gráficos del perfil seleccionado..."
 dnf install -y $PAQUETES_GRAFICOS
@@ -429,13 +562,19 @@ for cfg in \
         fi
     fi
 done
-
 # ==============================================================================
-# PASO 8: DRIVERS NVIDIA, FLATPAK E INITRAMFS
+# PASO 8: GREETER, DRIVERS NVIDIA, FLATPAK E INITRAMFS
 # ==============================================================================
 echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
-# 1. Configurar directorios, permisos y bloqueo de portales para greetd
+# 1. Plantilla inicial del esquema del greeter
+mkdir -p /usr/share/kineticos
+cat << 'EOF' > /usr/share/kineticos/greeter.toml
+[appearance]
+scheme = "Noctalia"
+EOF
+
+# 2. Configurar directorios, permisos, semilla de greeter.toml y bloqueo de portales
 cat << 'EOF' > /usr/lib/tmpfiles.d/kinetic-greeter.conf
 d /var/lib/greetd 0755 greetd greetd -
 d /var/lib/greetd/.config 0755 greetd greetd -
@@ -443,12 +582,13 @@ d /var/lib/greetd/.config/systemd 0755 greetd greetd -
 d /var/lib/greetd/.config/systemd/user 0755 greetd greetd -
 L+ /var/lib/greetd/.config/systemd/user/xdg-desktop-portal.service - - - - /dev/null
 d /var/lib/noctalia-greeter 0750 greetd greetd -
+C /var/lib/noctalia-greeter/greeter.toml 0644 greetd greetd - /usr/share/kineticos/greeter.toml
 Z /var/lib/noctalia-greeter - - -
 EOF
 
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/kinetic-greeter.conf
 
-# 2. Configurar /etc/greetd/config.toml
+# 3. Configurar /etc/greetd/config.toml
 mkdir -p /etc/greetd
 cat << 'EOF' > /etc/greetd/config.toml
 [terminal]
@@ -459,38 +599,71 @@ command = "/usr/bin/noctalia-greeter-session -- --session KineticWE"
 user = "greetd"
 EOF
 
-# 3. Contexto SELinux
+# 4. Contexto SELinux
 semanage fcontext -a -t xdm_var_lib_t '/var/lib/noctalia-greeter(/.*)?' 2>/dev/null || true
 restorecon -Rv /var/lib/noctalia-greeter 2>/dev/null || true
 
-# 4. Activar entorno gráfico y greetd
+# 5. Activar entorno gráfico y greetd
 systemctl disable sddm.service gdm.service 2>/dev/null || true
 systemctl set-default graphical.target
 systemctl enable greetd.service
 
-# Compilar módulo NVIDIA (solo perfil 1)
+# 6. Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
+grubby --update-kernel=ALL --args="plymouth.enable=0 split_lock_detect=off" || true
+
+# 7. Compilar módulo NVIDIA y aplicar perfil Wayland (solo perfil 1)
 if [ "$INSTALAR_NVIDIA" = true ]; then
-    echo " -> Compilando módulo NVIDIA para CachyOS..."
-    KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
-    akmods --force --kernels "$KERNEL_CACHY"
-else
-    echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
+    echo " -> Aplicando perfil NVIDIA Wayland para KineticWE y Noctalia..."
+    mkdir -p /etc/nvidia/nvidia-application-profiles-rc.d
+    cat << 'EOF' > /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
+{
+    "rules": [
+        {
+            "pattern": {
+                "feature": "procname",
+                "matches": "kinetic-we"
+            },
+            "profile": "KineticWE Compositor Profile"
+        },
+        {
+            "pattern": {
+                "feature": "procname",
+                "matches": "noctalia-kwe"
+            },
+            "profile": "Limit Free Buffer Pool On Wayland Compositors"
+        }
+    ],
+    "profiles": [
+        {
+            "name": "KineticWE Compositor Profile",
+            "settings": [
+                {
+                    "key": "GLVidHeapReuseRatio",
+                    "value": 0
+                },
+                {
+                    "key": "HWSTATE_PER_CTX",
+                    "value": 2
+                }
+            ]
+        },
+        {
+            "name": "Limit Free Buffer Pool On Wayland Compositors",
+            "settings": [
+                {
+                    "key": "GLVidHeapReuseRatio",
+                    "value": 0
+                }
+            ]
+        }
+    ]
+}
+EOF
+    chmod 644 /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
+
+    echo " -> Compilando módulo del kernel NVIDIA (puede tardar un par de minutos)..."
+    akmods --force || true
 fi
-
-# Bambu Studio y sincronización Flatpak
-echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
-flatpak install -y flathub com.bambulab.BambuStudio
-flatpak update -y
-
-# Regenerar initramfs para CachyOS y ajustar GRUB
-echo " -> Regenerando initramfs en modo hostonly para CachyOS..."
-KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
-dracut --force --hostonly --kver "$KERNEL_CACHY"
-
-echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
-sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
-grub2-mkconfig -o /boot/grub2/grub.cfg
-
 
 # ============================================================
 # NUEVOS PASOS DE AUTOMATIZACIÓN Y MANTENIMIENTO
