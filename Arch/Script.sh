@@ -113,6 +113,10 @@ if ! grep -q "\[cachyos\]" /etc/pacman.conf; then
     cd cachyos-repo
     (yes || true) | ./cachyos-repo.sh
     cd / && rm -rf /tmp/cachyos-repo*
+
+    # Ordenar los espejos de CachyOS según disponibilidad y velocidad real
+    pacman -Sy --noconfirm --needed cachyos-rate-mirrors || true
+    cachyos-rate-mirrors || true
 fi
 
 # 2.2 Repositorio binario de KineticWE
