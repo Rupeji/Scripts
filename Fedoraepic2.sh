@@ -225,6 +225,7 @@ fi
 dnf install -y kernel-cachyos
 dnf install -y scx-scheds scx-tools
 dnf install -y ananicy-cpp cachyos-ananicy-rules
+setsebool -P domain_kernel_load_modules on
 
 if [ "$INSTALAR_NVIDIA" = true ]; then
     dnf install -y kernel-cachyos-devel-matched kernel-devel
@@ -519,7 +520,7 @@ for cfg in \
         fi
     fi
 done
-
+chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
 mkdir -p "$(dirname "$MARKER")"
 touch "$MARKER"
 EOF
@@ -729,7 +730,8 @@ if command -v akmods &>/dev/null; then
 fi
 
 echo "-> 5. Limpiando kernels antiguos..."
-dnf remove --oldinstallonly --setopt installonly_limit=2 kernel-cachyos kernel-cachyos-core kernel-cachyos-modules -y 2>/dev/null || true
+OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
+[ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
 dnf autoremove -y
 
 echo "-> 6. Limpiando caché..."
