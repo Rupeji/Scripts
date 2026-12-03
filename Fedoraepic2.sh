@@ -683,7 +683,7 @@ echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
 grub2-mkconfig -o /boot/grub2/grub.cfg
 
-# Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
+# 10. Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
 grubby --update-kernel=ALL --args="plymouth.enable=0 split_lock_detect=off" || true
 
 # ============================================================
