@@ -76,10 +76,6 @@ case "$hw_profile" in
             lib32-mesa
             vulkan-radeon
             lib32-vulkan-radeon
-            libva-mesa-driver
-            lib32-libva-mesa-driver
-            mesa-vdpau
-            lib32-mesa-vdpau
             vulkan-icd-loader
             lib32-vulkan-icd-loader
             vulkan-tools
@@ -99,7 +95,7 @@ echo -e "${AZUL}=====================================================${NC}"
 
 # Paso 1: Habilitar multilib y actualizar sistema base
 echo -e "\n${VERDE}[1/10] Habilitando multilib y actualizando sistema base...${NC}"
-sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
 pacman -Syu --noconfirm --needed base-devel git curl wget tar p7zip
 
 # Paso 2: Repositorios adicionales (CachyOS + KineticWE + Flatpak)
@@ -110,11 +106,12 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 # 2.1 Repositorios optimizados de CachyOS
 if ! grep -q "\[cachyos\]" /etc/pacman.conf; then
     echo " -> Añadiendo repositorios de CachyOS..."
+    rm -rf /tmp/cachyos-repo*
     cd /tmp
     curl -fsSL https://mirror.cachyos.org/cachyos-repo.tar.xz -o cachyos-repo.tar.xz
     tar xvf cachyos-repo.tar.xz
     cd cachyos-repo
-    yes | ./cachyos-repo.sh
+    (yes || true) | ./cachyos-repo.sh
     cd / && rm -rf /tmp/cachyos-repo*
 fi
 
@@ -133,7 +130,9 @@ if ! grep -q "\[kineticwe\]" /etc/pacman.conf; then
 Server = https://github.com/theblack-don/KineticWE/releases/download/repo
 EOF
     else
-        echo "Error: La huella de la llave GPG no coincide."
+        echo "Error crítico: La huella de la llave GPG de KineticWE no coincide."
+        rm -f /tmp/kineticwe.gpg
+        exit 1
     fi
     rm -f /tmp/kineticwe.gpg
 fi
@@ -677,6 +676,7 @@ fi
 if [ -d "/boot/loader/entries" ]; then
     echo " -> Configurando parámetros en systemd-boot..."
     for entry in /boot/loader/entries/*.conf; do
+        [ -e "$entry" ] || continue
         for arg in $KERNEL_ARGS; do
             if ! grep -q "$arg" "$entry"; then
                 sed -i "/^options / s/$/ $arg/" "$entry"
@@ -806,8 +806,8 @@ elif [[ "$ID" == "arch" ]]; then
     # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
     KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
 
-    echo "-> 2. Actualizando paquetes generales (excluyendo kernel)..."
-    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open"
+    echo "-> 2. Actualizando paquetes generales (excluyendo kernel y drivers NVIDIA)..."
+    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,opencl-nvidia,lib32-opencl-nvidia"
 
     echo "-> 3. Actualizando Flatpaks..."
     flatpak update -y
