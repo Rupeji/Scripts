@@ -181,7 +181,7 @@ fi
 echo -e "\n${VERDE}[4/10] Descargando dotfiles y recursos...${NC}"
 DIR_TMP_KINETIC="/tmp/git_bazzite_kinetic_setup"
 rm -rf "$DIR_TMP_KINETIC"
-URL_KINETIC="https://github.com/Rupeji/Fedora"
+URL_KINETIC="https://github.com/Rupeji/Arch"
 
 if git clone --depth 1 "$URL_KINETIC" "$DIR_TMP_KINETIC"; then
     DIR_SOURCE_BUILD="$DIR_TMP_KINETIC/build_files"
