@@ -242,7 +242,9 @@ EOF
 
     echo " -> Inyectando JetBrainsMono Nerd Font..."
     mkdir -p /usr/share/fonts/jetbrains-mono-nerd
+    mkdir -p /usr/share/fonts/NotoColorEmoji 
     [ -f "$DIR_RECURSOS/JetBrainsMonoNerdFont-Regular.ttf" ] && cp "$DIR_RECURSOS/JetBrainsMonoNerdFont-Regular.ttf" /usr/share/fonts/jetbrains-mono-nerd/
+    [ -f "$DIR_RECURSOS/NotoColorEmoji.ttf" ] && cp "$DIR_RECURSOS/NotoColorEmoji.ttf" /usr/share/fonts/NotoColorEmoji/
     [ -f "$DIR_RECURSOS/JetBrainsMonoNerdFont-Bold.ttf" ] && cp "$DIR_RECURSOS/JetBrainsMonoNerdFont-Bold.ttf" /usr/share/fonts/jetbrains-mono-nerd/
     chmod 644 /usr/share/fonts/jetbrains-mono-nerd/*.ttf 2>/dev/null || true
     fc-cache -f -v >/dev/null
