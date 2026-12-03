@@ -121,16 +121,21 @@ fi
 # 2.2 Repositorio binario de KineticWE
 if ! grep -q "\[kineticwe\]" /etc/pacman.conf; then
     echo " -> Añadiendo llave y repositorio de KineticWE..."
+    KEY_ID="FD258A99CDC5F61B04A335EEE163D34B273AE987"
     curl -fLo /tmp/kineticwe.gpg https://github.com/theblack-don/KineticWE/releases/download/repo/kineticwe.gpg
-    pacman-key --add /tmp/kineticwe.gpg
-    rm -f /tmp/kineticwe.gpg
-    pacman-key --lsign-key FD258A99CDC5F61B04A335EEE163D34B273AE987
-
-    cat << 'EOF' >> /etc/pacman.conf
+    
+    if gpg --show-keys --with-colons /tmp/kineticwe.gpg | grep -q "$KEY_ID"; then
+        pacman-key --add /tmp/kineticwe.gpg
+        pacman-key --lsign-key "$KEY_ID"
+        cat << 'EOF' >> /etc/pacman.conf
 
 [kineticwe]
 Server = https://github.com/theblack-don/KineticWE/releases/download/repo
 EOF
+    else
+        echo "Error: La huella de la llave GPG no coincide."
+    fi
+    rm -f /tmp/kineticwe.gpg
 fi
 
 pacman -Syu --noconfirm
