@@ -439,13 +439,6 @@ chmod 755 /usr/bin/game-perf
 echo " -> Instalando drivers gráficos del perfil seleccionado..."
 dnf install -y $PAQUETES_GRAFICOS
 
-# Paso 7: Activos estéticos, rutas por usuario y Greeter gráfico
-echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando Greeter...${NC}"
-DIR_TMP_WALLS="/tmp/git_iconswalls_backup"
-rm -rf "$DIR_TMP_WALLS"
-
-URL_ASSETS="https://github.com/Rupeji/IconsWalls"
-
 if git clone --depth 1 "$URL_ASSETS" "$DIR_TMP_WALLS"; then
     mkdir -p /etc/skel/Pictures /etc/skel/.config/noctalia/activos
     mkdir -p "$USER_PICTURES" "$USER_HOME/.config/noctalia/activos"
@@ -520,7 +513,7 @@ for cfg in \
         fi
     fi
 done
-chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+
 mkdir -p "$(dirname "$MARKER")"
 touch "$MARKER"
 EOF
@@ -545,7 +538,7 @@ EOF
 ln -sf /usr/lib/systemd/user/kinetic-user-init.service \
        /etc/systemd/user/default.target.wants/kinetic-user-init.service
 
-# Aplicar también de inmediato para el usuario actual
+# Aplicar también de inmediato para el usuario actual y restaurar permisos
 for cfg in \
     "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml" \
     "$USER_HOME/.config/noctalia/noctalia-config.toml" \
@@ -563,6 +556,8 @@ for cfg in \
         fi
     fi
 done
+chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+
 # ==============================================================================
 # PASO 8: GREETER, DRIVERS NVIDIA, FLATPAK E INITRAMFS
 # ==============================================================================
@@ -663,8 +658,25 @@ EOF
     chmod 644 /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
 
     echo " -> Compilando módulo del kernel NVIDIA (puede tardar un par de minutos)..."
-    akmods --force || true
+    KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
+    akmods --force --kernels "$KERNEL_CACHY" || true
+else
+    echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
 fi
+
+# 8. Bambu Studio y sincronización Flatpak
+echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
+flatpak install -y flathub com.bambulab.BambuStudio
+flatpak update -y
+
+# 9. Regenerar initramfs para CachyOS y ajustar GRUB
+echo " -> Regenerando initramfs en modo hostonly para CachyOS..."
+KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
+dracut --force --hostonly --kver "$KERNEL_CACHY"
+
+echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
+grub2-mkconfig -o /boot/grub2/grub.cfg
 
 # ============================================================
 # NUEVOS PASOS DE AUTOMATIZACIÓN Y MANTENIMIENTO
@@ -706,8 +718,7 @@ echo "-> 1. Actualizando paquetes generales de Fedora..."
 dnf upgrade --refresh -y --exclude="kernel-cachyos*"
 
 echo "-> 2. Comprobando actualizaciones del kernel CachyOS..."
-# Instala el nuevo kernel sin ejecutar el scriptlet posttrans que bloquea dnf
-dnf upgrade -y "kernel-cachyos*" --setopt=tsflags=noscripts
+dnf upgrade -y "kernel-cachyos*"
 
 echo "-> 3. Actualizando Flatpaks..."
 flatpak update -y
