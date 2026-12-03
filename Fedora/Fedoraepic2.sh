@@ -758,8 +758,8 @@ elif [[ "$ID" == "arch" ]]; then
     # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
     KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
 
-    echo "-> 2. Actualizando paquetes generales (excluyendo kernel)..."
-    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open"
+    echo "-> 2. Actualizando paquetes generales (excluyendo kernel y drivers NVIDIA)..."
+    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,opencl-nvidia,lib32-opencl-nvidia"
 
     echo "-> 3. Actualizando Flatpaks..."
     flatpak update -y
