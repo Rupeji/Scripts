@@ -439,6 +439,12 @@ chmod 755 /usr/bin/game-perf
 echo " -> Instalando drivers gráficos del perfil seleccionado..."
 dnf install -y $PAQUETES_GRAFICOS
 
+# Paso 7: Activos estéticos, rutas por usuario y Greeter gráfico
+echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
+DIR_TMP_WALLS="/tmp/git_iconswalls_backup"
+rm -rf "$DIR_TMP_WALLS"
+URL_ASSETS="https://github.com/Rupeji/IconsWalls"
+
 if git clone --depth 1 "$URL_ASSETS" "$DIR_TMP_WALLS"; then
     mkdir -p /etc/skel/Pictures /etc/skel/.config/noctalia/activos
     mkdir -p "$USER_PICTURES" "$USER_HOME/.config/noctalia/activos"
@@ -604,8 +610,7 @@ systemctl disable sddm.service gdm.service 2>/dev/null || true
 systemctl set-default graphical.target
 systemctl enable greetd.service
 
-# 6. Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
-grubby --update-kernel=ALL --args="plymouth.enable=0 split_lock_detect=off" || true
+
 
 # 7. Compilar módulo NVIDIA y aplicar perfil Wayland (solo perfil 1)
 if [ "$INSTALAR_NVIDIA" = true ]; then
@@ -677,6 +682,9 @@ dracut --force --hostonly --kver "$KERNEL_CACHY"
 echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
 grub2-mkconfig -o /boot/grub2/grub.cfg
+
+# Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
+grubby --update-kernel=ALL --args="plymouth.enable=0 split_lock_detect=off" || true
 
 # ============================================================
 # NUEVOS PASOS DE AUTOMATIZACIÓN Y MANTENIMIENTO
