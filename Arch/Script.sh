@@ -151,7 +151,11 @@ pacman -S --noconfirm --needed \
 
 # Compilar e instalar Luciole directamente desde GitHub (sin AUR ni yay)
 echo " -> Compilando Luciole desde su repositorio oficial..."
-pacman -S --noconfirm --needed meson ninja wayland-protocols libglvnd libxkbcommon fontconfig freetype2 stb
+pacman -S --noconfirm --needed \
+    meson ninja wayland wayland-protocols libglvnd libepoxy libxkbcommon \
+    fontconfig freetype2 cairo pango harfbuzz glib2 gdk-pixbuf2 \
+    libpng librsvg libwebp libjxl libarchive acl xz \
+    curl libxml2 stb tomlplusplus nlohmann-json
 
 rm -rf /tmp/luciole-build
 git clone --depth 1 https://github.com/noctalia-dev/luciole.git /tmp/luciole-build
