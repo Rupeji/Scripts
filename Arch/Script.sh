@@ -137,7 +137,7 @@ EOF
     rm -f /tmp/kineticwe.gpg
 fi
 
-pacman -Syu --noconfirm
+pacman -Syyu --noconfirm
 
 # Paso 3: Entorno KineticWE, audio PipeWire y herramientas base
 echo -e "\n${VERDE}[3/10] Instalando KineticWE, audio PipeWire y utilidades...${NC}"
@@ -151,7 +151,7 @@ pacman -S --noconfirm --needed \
 
 # Compilar e instalar Luciole directamente desde GitHub (sin AUR ni yay)
 echo " -> Compilando Luciole desde su repositorio oficial..."
-pacman -S --noconfirm --needed meson ninja wayland-protocols libglvnd libxkbcommon fontconfig freetype2
+pacman -S --noconfirm --needed meson ninja wayland-protocols libglvnd libxkbcommon fontconfig freetype2 stb
 
 rm -rf /tmp/luciole-build
 git clone --depth 1 https://github.com/noctalia-dev/luciole.git /tmp/luciole-build
