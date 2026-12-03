@@ -711,7 +711,6 @@ mkdir -p /usr/local/sbin /usr/local/bin
 cat << 'EOF' > /usr/local/sbin/mantenimiento
 #!/bin/bash
 
-# Comprobar si se ejecuta como root (sudo)
 if [ "$EUID" -ne 0 ]; then
     echo -e "\e[31m[ERROR]\e[0m Este script requiere permisos de administrador."
     echo -e "Por favor, ejecútalo usando: \e[1msudo mantenimiento\e[0m"
@@ -720,41 +719,64 @@ fi
 
 set -e
 
-echo "=== Iniciando mantenimiento del sistema ==="
+# Detectar sistema operativo (fedora o arch)
+source /etc/os-release
 
-echo "-> 1. Actualizando paquetes generales de Fedora..."
-dnf upgrade --refresh -y --exclude="kernel-cachyos*"
+echo "=== Iniciando mantenimiento del sistema ($NAME) ==="
 
-echo "-> 2. Comprobando actualizaciones del kernel CachyOS..."
-dnf upgrade -y "kernel-cachyos*"
+if [[ "$ID" == "fedora" ]]; then
+    echo "-> 1. Actualizando paquetes generales (excluyendo kernel)..."
+    dnf upgrade --refresh -y --exclude="kernel-cachyos*"
 
-echo "-> 3. Actualizando Flatpaks..."
-flatpak update -y
+    echo "-> 2. Actualizando Flatpaks..."
+    flatpak update -y
 
-if command -v akmods &>/dev/null; then
-    echo "-> 4. Verificando y compilando módulos de NVIDIA..."
-    KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core 2>/dev/null | sort -V | tail -n 1)
-    
-    if [ -n "$KERNEL_CACHY" ]; then
-        if ! rpm -qa | grep -q "kmod-nvidia-${KERNEL_CACHY}"; then
-            echo "   [!] Compilando driver NVIDIA para $KERNEL_CACHY (mostrando progreso)..."
-            akmods --verbose --kernels "$KERNEL_CACHY"
-            
-            echo "   [!] Regenerando imagen de arranque (initramfs)..."
-            dracut --force --hostonly --kver "$KERNEL_CACHY"
-        else
-            echo "   [OK] El módulo de NVIDIA ya está instalado para $KERNEL_CACHY."
-        fi
+    echo "-> 3. Limpiando kernels antiguos y paquetes huérfanos..."
+    OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
+    [ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
+    dnf autoremove -y
+    dnf clean all
+
+    # Comprobar si hay un kernel nuevo pendiente (código 100 = hay actualizaciones)
+    set +e
+    dnf check-update "kernel-cachyos*" >/dev/null 2>&1
+    KERNEL_UPDATE=$?
+    set -e
+
+    if [ "$KERNEL_UPDATE" -eq 100 ]; then
+        echo -e "\n\e[1;33m========================================================\e[0m"
+        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
+        echo -e " Instálalo ejecutando este comando y espera a que termine:"
+        echo -e "\n   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\"\e[0m"
+        echo -e "\e[1;33m========================================================\e[0m\n"
+    fi
+
+elif [[ "$ID" == "arch" ]]; then
+    echo "-> 1. Sincronizando bases de datos..."
+    pacman -Sy
+
+    # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
+    KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
+
+    echo "-> 2. Actualizando paquetes generales (excluyendo kernel)..."
+    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open"
+
+    echo "-> 3. Actualizando Flatpaks..."
+    flatpak update -y
+
+    echo "-> 4. Limpiando paquetes huérfanos y caché..."
+    ORPHANS=$(pacman -Qdtq || true)
+    [ -n "$ORPHANS" ] && pacman -Rns --noconfirm $ORPHANS
+    pacman -Sc --noconfirm
+
+    if [ -n "$KERNEL_PENDING" ]; then
+        echo -e "\n\e[1;33m========================================================\e[0m"
+        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
+        echo -e " Instálalo ejecutando este comando y espera a que termine:"
+        echo -e "\n   \e[1;32msudo pacman -Syu\e[0m"
+        echo -e "\e[1;33m========================================================\e[0m\n"
     fi
 fi
-
-echo "-> 5. Limpiando kernels antiguos..."
-OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
-[ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
-dnf autoremove -y
-
-echo "-> 6. Limpiando caché..."
-dnf clean all
 
 echo "=== Mantenimiento completado con éxito ==="
 EOF
