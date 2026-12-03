@@ -1,0 +1,856 @@
+#!/bin/bash
+set -euo pipefail
+
+# Colores para la interfaz en la terminal
+VERDE='\033[0;32m'
+AZUL='\033[0;34m'
+AMARILLO='\033[1;33m'
+NC='\033[0m'
+
+# Validar privilegios de administrador (SUDO)
+if [ "$EUID" -ne 0 ]; then
+  echo -e "${AMARILLO}Por favor, ejecuta este script usando 'sudo':${NC}"
+  echo "sudo $0"
+  exit 1
+fi
+
+# ============================================================
+# DETECCIÓN DINÁMICA DEL USUARIO DESTINO
+# ============================================================
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    TARGET_USER="$SUDO_USER"
+else
+    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
+fi
+
+if [ -z "${TARGET_USER:-}" ] || ! id "$TARGET_USER" &>/dev/null; then
+    echo -e "${AMARILLO}No se pudo detectar un usuario estándar (UID >= 1000). Crea un usuario antes de ejecutar el script.${NC}"
+    exit 1
+fi
+
+USER_GROUP=$(id -gn "$TARGET_USER")
+USER_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+
+if [ -z "$USER_HOME" ] || [ ! -d "$USER_HOME" ]; then
+    echo -e "${AMARILLO}No se encontró el directorio HOME para el usuario '$TARGET_USER'. Saliendo.${NC}"
+    exit 1
+fi
+
+clear
+echo -e "${AZUL}=====================================================${NC}"
+echo -e "   LOADOUT PERSONALIZADO: ARCH + CACHYOS + KINETICWE   "
+echo -e "${AZUL}=====================================================${NC}"
+echo -e "Usuario detectado: ${VERDE}$TARGET_USER${NC} ($USER_HOME)"
+
+# ============================================================
+# MENÚ DE PERFIL DE HARDWARE
+# ============================================================
+echo -e "\n${AMARILLO}Selecciona el perfil de hardware:${NC}"
+echo "  1) NVIDIA (RTX 3070 Ti) + AMD Ryzen 5900X  [tu equipo actual]"
+echo "  2) Todo AMD (GPU Radeon + CPU Ryzen)"
+read -p "-> Opción [1/2]: " hw_profile
+
+case "$hw_profile" in
+    1)
+        INSTALAR_NVIDIA=true
+        PERFIL_CPU="amd"
+        PAQUETES_GRAFICOS=(
+            linux-cachyos-nvidia-open
+            nvidia-utils
+            lib32-nvidia-utils
+            nvidia-settings
+            opencl-nvidia
+            lib32-opencl-nvidia
+            libva-nvidia-driver
+            vulkan-icd-loader
+            lib32-vulkan-icd-loader
+            vulkan-tools
+        )
+        echo -e "${VERDE}Perfil seleccionado: NVIDIA + Ryzen 5900X${NC}"
+        ;;
+    2)
+        INSTALAR_NVIDIA=false
+        PERFIL_CPU="amd"
+        PAQUETES_GRAFICOS=(
+            mesa
+            lib32-mesa
+            vulkan-radeon
+            lib32-vulkan-radeon
+            libva-mesa-driver
+            lib32-libva-mesa-driver
+            mesa-vdpau
+            lib32-mesa-vdpau
+            vulkan-icd-loader
+            lib32-vulkan-icd-loader
+            vulkan-tools
+        )
+        echo -e "${VERDE}Perfil seleccionado: Todo AMD${NC}"
+        ;;
+    *)
+        echo -e "${AMARILLO}Opción no válida. Saliendo.${NC}"
+        exit 1
+        ;;
+esac
+
+# --- PROCESAMIENTO E INSTALACIÓN ---
+echo -e "\n${AZUL}=====================================================${NC}"
+echo -e "              INICIANDO INSTALACIÓN                  "
+echo -e "${AZUL}=====================================================${NC}"
+
+# Paso 1: Habilitar multilib y actualizar sistema base
+echo -e "\n${VERDE}[1/10] Habilitando multilib y actualizando sistema base...${NC}"
+sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+pacman -Syu --noconfirm --needed base-devel git curl wget tar p7zip
+
+# Paso 2: Repositorios adicionales (CachyOS + KineticWE + Flatpak)
+echo -e "\n${VERDE}[2/10] Configurando repositorios de CachyOS, KineticWE y Flathub...${NC}"
+pacman -S --noconfirm --needed flatpak
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+# 2.1 Repositorios optimizados de CachyOS
+if ! grep -q "\[cachyos\]" /etc/pacman.conf; then
+    echo " -> Añadiendo repositorios de CachyOS..."
+    cd /tmp
+    curl -fsSL https://mirror.cachyos.org/cachyos-repo.tar.xz -o cachyos-repo.tar.xz
+    tar xvf cachyos-repo.tar.xz
+    cd cachyos-repo
+    yes | ./cachyos-repo.sh
+    cd / && rm -rf /tmp/cachyos-repo*
+fi
+
+# 2.2 Repositorio binario de KineticWE
+if ! grep -q "\[kineticwe\]" /etc/pacman.conf; then
+    echo " -> Añadiendo llave y repositorio de KineticWE..."
+    curl -fLo /tmp/kineticwe.gpg https://github.com/theblack-don/KineticWE/releases/download/repo/kineticwe.gpg
+    pacman-key --add /tmp/kineticwe.gpg
+    rm -f /tmp/kineticwe.gpg
+    pacman-key --lsign-key FD258A99CDC5F61B04A335EEE163D34B273AE987
+
+    cat << 'EOF' >> /etc/pacman.conf
+
+[kineticwe]
+Server = https://github.com/theblack-don/KineticWE/releases/download/repo
+EOF
+fi
+
+pacman -Syu --noconfirm
+
+# Paso 3: Entorno KineticWE, audio PipeWire y herramientas base
+echo -e "\n${VERDE}[3/10] Instalando KineticWE, audio PipeWire y utilidades...${NC}"
+pacman -S --noconfirm --needed \
+    kineticwe-keyring kineticwe kineticwe-greeter \
+    qt5ct qt6ct \
+    firefox fastfetch kitty fish loupe gnome-text-editor \
+    xdg-user-dirs xdg-desktop-portal-gtk \
+    pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber \
+    bluez bluez-utils avahi nss-mdns
+
+# Compilar e instalar Luciole directamente desde GitHub (sin AUR ni yay)
+echo " -> Compilando Luciole desde su repositorio oficial..."
+pacman -S --noconfirm --needed meson ninja wayland-protocols libglvnd libxkbcommon fontconfig freetype2
+
+rm -rf /tmp/luciole-build
+git clone --depth 1 https://github.com/noctalia-dev/luciole.git /tmp/luciole-build
+meson setup /tmp/luciole-build/build /tmp/luciole-build --prefix=/usr/local --buildtype=release
+ninja -C /tmp/luciole-build/build
+ninja -C /tmp/luciole-build/build install
+mkdir -p /usr/local/share
+git -C /tmp/luciole-build rev-parse HEAD > /usr/local/share/luciole.commit
+rm -rf /tmp/luciole-build
+
+# Generar carpetas XDG estándar del usuario
+runuser -u "$TARGET_USER" -- xdg-user-dirs-update 2>/dev/null || true
+USER_PICTURES=$(runuser -u "$TARGET_USER" -- xdg-user-dir PICTURES 2>/dev/null || true)
+if [ -z "$USER_PICTURES" ] || [ "$USER_PICTURES" = "$USER_HOME" ]; then
+    if [ -d "$USER_HOME/Imágenes" ]; then
+        USER_PICTURES="$USER_HOME/Imágenes"
+    else
+        USER_PICTURES="$USER_HOME/Pictures"
+    fi
+fi
+
+# Paso 4: Dotfiles y recursos personales
+echo -e "\n${VERDE}[4/10] Descargando dotfiles y recursos...${NC}"
+DIR_TMP_KINETIC="/tmp/git_bazzite_kinetic_setup"
+rm -rf "$DIR_TMP_KINETIC"
+URL_KINETIC="https://github.com/Rupeji/Fedora"
+
+if git clone --depth 1 "$URL_KINETIC" "$DIR_TMP_KINETIC"; then
+    DIR_SOURCE_BUILD="$DIR_TMP_KINETIC/build_files"
+    DIR_RECURSOS="$DIR_SOURCE_BUILD/recursos"
+    DIR_DOTFILES_ORIGEN="$DIR_SOURCE_BUILD/dotfiles"
+
+    if [ -f "$DIR_RECURSOS/starship" ]; then
+        echo " -> Inyectando Starship Prompt..."
+        cp "$DIR_RECURSOS/starship" /usr/bin/starship
+        chmod 755 /usr/bin/starship
+    else
+        pacman -S --noconfirm --needed starship
+    fi
+
+    if [ -d "$DIR_DOTFILES_ORIGEN" ]; then
+        echo " -> Desplegando dotfiles en /etc/skel y $USER_HOME..."
+        mkdir -p /etc/skel/.config/{kitty,fish,kineticwe,niri,noctalia-kwe,luciole,gtk-3.0,gtk-4.0,qt5ct,qt6ct,xdg-desktop-portal}
+
+        [ -d "$DIR_DOTFILES_ORIGEN/kitty" ] && cp -r "$DIR_DOTFILES_ORIGEN/kitty"/. /etc/skel/.config/kitty/ 2>/dev/null || true
+        [ -f "$DIR_DOTFILES_ORIGEN/fish/config.fish" ] && cp "$DIR_DOTFILES_ORIGEN/fish/config.fish" /etc/skel/.config/fish/config.fish
+        [ -f "$DIR_DOTFILES_ORIGEN/starship/starship.toml" ] && cp "$DIR_DOTFILES_ORIGEN/starship/starship.toml" /etc/skel/.config/starship.toml
+
+        for dir in kineticwe niri noctalia-kwe luciole gtk-3.0 gtk-4.0 qt5ct qt6ct; do
+            if [ -d "$DIR_DOTFILES_ORIGEN/$dir" ]; then
+                cp -r "$DIR_DOTFILES_ORIGEN/$dir"/. "/etc/skel/.config/$dir/" 2>/dev/null || true
+            fi
+        done
+
+        cat << 'EOF' > /etc/skel/.config/xdg-desktop-portal/kineticwe-portals.conf
+[preferred]
+default=gtk
+EOF
+        cp /etc/skel/.config/xdg-desktop-portal/kineticwe-portals.conf /etc/skel/.config/xdg-desktop-portal/portals.conf
+
+        find /etc/skel/.config -type d -exec chmod 755 {} +
+        find /etc/skel/.config -type f -exec chmod 644 {} +
+
+        mkdir -p "$USER_HOME/.config"
+        cp -r /etc/skel/.config/. "$USER_HOME/.config/"
+        chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+    fi
+
+    if [ -d "$DIR_DOTFILES_ORIGEN/color-schemes" ]; then
+        echo " -> Desplegando esquemas de color..."
+        mkdir -p /etc/skel/.local/share/color-schemes
+        cp -r "$DIR_DOTFILES_ORIGEN/color-schemes"/. /etc/skel/.local/share/color-schemes/ 2>/dev/null || true
+        find /etc/skel/.local -type d -exec chmod 755 {} +
+        find /etc/skel/.local -type f -exec chmod 644 {} +
+
+        mkdir -p "$USER_HOME/.local/share/color-schemes"
+        cp -r /etc/skel/.local/share/color-schemes/. "$USER_HOME/.local/share/color-schemes/"
+        chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.local"
+    fi
+
+    echo " -> Inyectando JetBrainsMono Nerd Font..."
+    mkdir -p /usr/share/fonts/jetbrains-mono-nerd
+    [ -f "$DIR_RECURSOS/JetBrainsMonoNerdFont-Regular.ttf" ] && cp "$DIR_RECURSOS/JetBrainsMonoNerdFont-Regular.ttf" /usr/share/fonts/jetbrains-mono-nerd/
+    [ -f "$DIR_RECURSOS/JetBrainsMonoNerdFont-Bold.ttf" ] && cp "$DIR_RECURSOS/JetBrainsMonoNerdFont-Bold.ttf" /usr/share/fonts/jetbrains-mono-nerd/
+    chmod 644 /usr/share/fonts/jetbrains-mono-nerd/*.ttf 2>/dev/null || true
+    fc-cache -f -v >/dev/null
+
+    if [ -f "$DIR_RECURSOS/Tela-icon-theme.tar.gz" ]; then
+        echo " -> Instalando Iconos Tela..."
+        mkdir -p /usr/share/icons
+        rm -rf /tmp/Tela-icon-theme
+        tar -xzf "$DIR_RECURSOS/Tela-icon-theme.tar.gz" -C /tmp/
+        if [ -f /tmp/Tela-icon-theme/install.sh ]; then
+            chmod +x /tmp/Tela-icon-theme/install.sh
+            /tmp/Tela-icon-theme/install.sh -d "/usr/share/icons" >/dev/null
+        fi
+        rm -rf /tmp/Tela-icon-theme
+    fi
+
+    mkdir -p /usr/share/icons/
+    [ -f "$DIR_RECURSOS/Bibata-Modern-Classic.tar.xz" ] && tar -xf "$DIR_RECURSOS/Bibata-Modern-Classic.tar.xz" -C /usr/share/icons/
+    [ -f "$DIR_RECURSOS/Bibata-Modern-Ice.tar.xz" ] && tar -xf "$DIR_RECURSOS/Bibata-Modern-Ice.tar.xz" -C /usr/share/icons/
+    chmod -R 755 /usr/share/icons/Bibata-Modern-* 2>/dev/null || true
+else
+    echo "Error crítico: No se pudo clonar el repositorio de dotfiles."
+    exit 1
+fi
+rm -rf "$DIR_TMP_KINETIC"
+
+# Paso 5: Kernel CachyOS y optimizaciones
+echo -e "\n${VERDE}[5/10] Instalando Kernel de CachyOS y optimizaciones...${NC}"
+pacman -S --noconfirm --needed \
+    linux-cachyos linux-cachyos-headers \
+    cachyos-settings \
+    scx-scheds scx-tools \
+    ananicy-cpp cachyos-ananicy-rules \
+    zram-generator
+
+echo " -> Configurando scx_lavd en modo Gaming..."
+mkdir -p /etc/scx_loader
+cat << 'EOF' > /etc/scx_loader/config.toml
+default_sched = "scx_lavd"
+default_mode = "Gaming"
+EOF
+
+systemctl enable scx_loader.service
+systemctl enable ananicy-cpp.service
+
+echo " -> Configurando ZRAM (zstd a 16GB)..."
+cat << 'EOF' > /etc/systemd/zram-generator.conf
+[zram0]
+zram-size = min(ram, 16384)
+compression-algorithm = zstd
+EOF
+
+echo " -> Aplicando parámetros de memoria, red BBR, discos NVMe y shaders..."
+cat << 'EOF' > /etc/sysctl.d/99-gaming-kinetic.conf
+vm.max_map_count = 2147483642
+vm.swappiness = 100
+kernel.nmi_watchdog = 0
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.core.netdev_max_backlog = 16384
+net.ipv4.tcp_fastopen = 3
+EOF
+
+mkdir -p /etc/udev/rules.d
+cat << 'EOF' > /etc/udev/rules.d/60-ioschedulers.rules
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+EOF
+
+mkdir -p /etc/environment.d
+cat << 'EOF' > /etc/environment.d/90-gaming-shaders.conf
+MESA_SHADER_CACHE_MAX_SIZE=12G
+__GL_SHADER_DISK_CACHE=1
+__GL_SHADER_DISK_CACHE_SIZE=10737418240
+__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+EOF
+
+mkdir -p /etc/NetworkManager/conf.d
+cat << 'EOF' > /etc/NetworkManager/conf.d/99-wifi-powersave.conf
+[connection]
+wifi.powersave = 2
+EOF
+
+echo " -> Configurando THP en modo madvise..."
+cat << 'EOF' > /etc/systemd/system/thp-tweaks.service
+[Unit]
+Description=Transparent Hugepage tweaks (madvise mode)
+DefaultDependencies=no
+After=sysinit.target local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo madvise > /sys/kernel/mm/transparent_hugepage/enabled'
+ExecStart=/bin/sh -c 'echo defer+madvise > /sys/kernel/mm/transparent_hugepage/defrag'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable thp-tweaks.service
+sysctl --system >/dev/null
+
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+systemctl enable NetworkManager.service bluetooth.service avahi-daemon.service 2>/dev/null || true
+
+if [ "$PERFIL_CPU" = "amd" ]; then
+    echo " -> Instalando microcódigo AMD y tuned..."
+    pacman -S --noconfirm --needed amd-ucode linux-firmware tuned tuned-ppd
+    systemctl enable --now tuned tuned-ppd
+    tuned-adm profile latency-performance || true
+fi
+
+# Paso 6: Aplicaciones de Gaming y script game-perf
+echo -e "\n${VERDE}[6/10] Instalando aplicaciones de gaming y drivers gráficos...${NC}"
+pacman -S --noconfirm --needed \
+    discord steam proton-cachyos \
+    mangohud lib32-mangohud \
+    gamescope gamemode lib32-gamemode \
+    python-gobject ffmpeg gst-libav gst-plugins-good gst-plugins-bad gst-plugins-ugly
+
+usermod -aG gamemode "$TARGET_USER"
+
+cat << 'EOF' > /usr/bin/game-perf
+#!/usr/bin/env python3
+import os
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+
+
+def hold_power_profile():
+    try:
+        from gi.repository import Gio, GLib
+
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        for name, path in (
+            ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+            ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
+        ):
+            try:
+                res = bus.call_sync(
+                    name,
+                    path,
+                    name,
+                    "HoldProfile",
+                    GLib.Variant("(sss)", ("performance", "Gaming via game-perf", "game-perf")),
+                    GLib.VariantType("(u)"),
+                    Gio.DBusCallFlags.NONE,
+                    2000,
+                    None,
+                )
+                cookie = res.unpack()[0]
+                return bus, name, path, cookie
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def release_power_profile(hold):
+    if not hold:
+        return
+    bus, name, path, cookie = hold
+    try:
+        from gi.repository import Gio, GLib
+
+        bus.call_sync(
+            name,
+            path,
+            name,
+            "ReleaseProfile",
+            GLib.Variant("(u)", (cookie,)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+        )
+    except Exception:
+        pass
+
+
+def open_dma_latency():
+    try:
+        fd = os.open("/dev/cpu_dma_latency", os.O_WRONLY)
+        os.write(fd, struct.pack("i", 0))
+        return fd
+    except OSError:
+        return None
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Uso: game-perf <comando> [args...]", file=sys.stderr)
+        sys.exit(1)
+
+    cmd = sys.argv[1:]
+    if shutil.which("gamemoderun"):
+        cmd = ["gamemoderun", *cmd]
+
+    hold = hold_power_profile()
+    dma_fd = open_dma_latency()
+    proc = None
+
+    def handle_signal(signum, _frame):
+        if proc and proc.poll() is None:
+            proc.send_signal(signum)
+
+    signal.signal(signal.SIGTERM, handle_signal)
+    signal.signal(signal.SIGHUP, handle_signal)
+
+    try:
+        proc = subprocess.Popen(cmd)
+        sys.exit(proc.wait())
+    finally:
+        if dma_fd is not None:
+            try:
+                os.close(dma_fd)
+            except OSError:
+                pass
+        release_power_profile(hold)
+
+
+if __name__ == "__main__":
+    main()
+EOF
+chmod 755 /usr/bin/game-perf
+
+echo " -> Instalando drivers gráficos del perfil seleccionado..."
+pacman -S --noconfirm --needed "${PAQUETES_GRAFICOS[@]}"
+
+# Paso 7: Activos estéticos y rutas por usuario
+echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
+DIR_TMP_WALLS="/tmp/git_iconswalls_backup"
+rm -rf "$DIR_TMP_WALLS"
+URL_ASSETS="https://github.com/Rupeji/IconsWalls"
+
+if git clone --depth 1 "$URL_ASSETS" "$DIR_TMP_WALLS"; then
+    mkdir -p /etc/skel/Pictures /etc/skel/.config/noctalia/activos
+    mkdir -p "$USER_PICTURES" "$USER_HOME/.config/noctalia/activos"
+
+    if [ -d "$DIR_TMP_WALLS/Wallpapers" ]; then
+        cp -r "$DIR_TMP_WALLS/Wallpapers" /etc/skel/Pictures/
+        cp -r "$DIR_TMP_WALLS/Wallpapers" "$USER_PICTURES/"
+    fi
+
+    if [ -d "$DIR_TMP_WALLS/Iconos" ]; then
+        cp -r "$DIR_TMP_WALLS/Iconos" /etc/skel/Pictures/
+        cp -r "$DIR_TMP_WALLS/Iconos" "$USER_PICTURES/"
+        cp "$DIR_TMP_WALLS/Iconos/Bazzite_Logo.png" /etc/skel/.config/noctalia/activos/ 2>/dev/null || true
+        cp "$DIR_TMP_WALLS/Iconos/Bazzite_Logo.png" "$USER_HOME/.config/noctalia/activos/" 2>/dev/null || true
+    fi
+
+    find /etc/skel/Pictures /etc/skel/.config/noctalia -type d -exec chmod 755 {} +
+    find /etc/skel/Pictures /etc/skel/.config/noctalia -type f -exec chmod 644 {} +
+
+    chown -R "$TARGET_USER:$USER_GROUP" "$USER_PICTURES" "$USER_HOME/.config/noctalia"
+else
+    echo "Error crítico: No se pudo clonar el repositorio de assets."
+    exit 1
+fi
+rm -rf "$DIR_TMP_WALLS"
+
+mkdir -p /etc/xdg
+cat << 'EOF' > /etc/xdg/mimeapps.list
+[Default Applications]
+inode/directory=dev.noctalia.luciole.desktop
+EOF
+chmod 644 /etc/xdg/mimeapps.list
+
+echo " -> Configurando adaptación automática de rutas por usuario..."
+cat << 'EOF' > /usr/local/bin/kinetic-user-init
+#!/usr/bin/env bash
+set -euo pipefail
+
+MARKER="$HOME/.local/state/kinetic-user-init.done"
+[ -f "$MARKER" ] && exit 0
+
+PICTURES_DIR=""
+if command -v xdg-user-dir &>/dev/null; then
+    PICTURES_DIR=$(xdg-user-dir PICTURES 2>/dev/null || true)
+fi
+if [ -z "$PICTURES_DIR" ] || [ "$PICTURES_DIR" = "$HOME" ]; then
+    if [ -d "$HOME/Imágenes/Wallpapers" ]; then
+        PICTURES_DIR="$HOME/Imágenes"
+    else
+        PICTURES_DIR="$HOME/Pictures"
+    fi
+fi
+
+for cfg in \
+    "$HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$HOME/.config/noctalia/noctalia-config.toml" \
+    "$HOME/.config/qt5ct/qt5ct.conf" \
+    "$HOME/.config/qt6ct/qt6ct.conf"; do
+    if [ -f "$cfg" ]; then
+        sed -i "s|/home/inhumano|$HOME|g" "$cfg"
+        if [ -d "$PICTURES_DIR/Wallpapers" ]; then
+            sed -i "s|$HOME/Pictures/Wallpapers|$PICTURES_DIR/Wallpapers|g" "$cfg"
+            sed -i "s|$HOME/Imágenes/Wallpapers|$PICTURES_DIR/Wallpapers|g" "$cfg"
+        fi
+        if [ -d "$PICTURES_DIR/Iconos" ]; then
+            sed -i "s|$HOME/Pictures/Iconos|$PICTURES_DIR/Iconos|g" "$cfg"
+            sed -i "s|$HOME/Imágenes/Iconos|$PICTURES_DIR/Iconos|g" "$cfg"
+        fi
+    fi
+done
+
+mkdir -p "$(dirname "$MARKER")"
+touch "$MARKER"
+EOF
+chmod 755 /usr/local/bin/kinetic-user-init
+
+mkdir -p /usr/lib/systemd/user /etc/systemd/user/default.target.wants
+cat << 'EOF' > /usr/lib/systemd/user/kinetic-user-init.service
+[Unit]
+Description=Adaptar rutas de dotfiles de Kinetic al usuario actual
+ConditionPathExists=!%h/.local/state/kinetic-user-init.done
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kinetic-user-init
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
+EOF
+
+ln -sf /usr/lib/systemd/user/kinetic-user-init.service \
+       /etc/systemd/user/default.target.wants/kinetic-user-init.service
+
+for cfg in \
+    "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$USER_HOME/.config/noctalia/noctalia-config.toml" \
+    "$USER_HOME/.config/qt5ct/qt5ct.conf" \
+    "$USER_HOME/.config/qt6ct/qt6ct.conf"; do
+    if [ -f "$cfg" ]; then
+        sed -i "s|/home/inhumano|$USER_HOME|g" "$cfg"
+        if [ -d "$USER_PICTURES/Wallpapers" ]; then
+            sed -i "s|$USER_HOME/Pictures/Wallpapers|$USER_PICTURES/Wallpapers|g" "$cfg"
+            sed -i "s|$USER_HOME/Imágenes/Wallpapers|$USER_PICTURES/Wallpapers|g" "$cfg"
+        fi
+        if [ -d "$USER_PICTURES/Iconos" ]; then
+            sed -i "s|$USER_HOME/Pictures/Iconos|$USER_PICTURES/Iconos|g" "$cfg"
+            sed -i "s|$USER_HOME/Imágenes/Iconos|$USER_PICTURES/Iconos|g" "$cfg"
+        fi
+    fi
+done
+chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+
+# ==============================================================================
+# PASO 8: GREETER, PERFIL NVIDIA WAYLAND, FLATPAK Y GESTOR DE ARRANQUE
+# ==============================================================================
+echo -e "\n${VERDE}[8/10] Configurando Greeter KineticWE, perfil NVIDIA, Bambu Studio y arranque...${NC}"
+
+if command -v kineticwe-setup-greeter &>/dev/null; then
+    yes | kineticwe-setup-greeter || true
+else
+    mkdir -p /etc/greetd
+    cat << 'EOF' > /etc/greetd/config.toml
+[terminal]
+vt = 2
+
+[default_session]
+command = "/usr/bin/noctalia-greeter-session -- --session KineticWE"
+user = "greetd"
+EOF
+    systemctl enable greetd.service
+fi
+
+systemctl disable sddm.service gdm.service 2>/dev/null || true
+systemctl set-default graphical.target
+
+if [ "$INSTALAR_NVIDIA" = true ]; then
+    echo " -> Aplicando perfil NVIDIA Wayland para KineticWE y Noctalia..."
+    mkdir -p /etc/nvidia/nvidia-application-profiles-rc.d
+    cat << 'EOF' > /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
+{
+    "rules": [
+        {
+            "pattern": {
+                "feature": "procname",
+                "matches": "kinetic-we"
+            },
+            "profile": "KineticWE Compositor Profile"
+        },
+        {
+            "pattern": {
+                "feature": "procname",
+                "matches": "noctalia-kwe"
+            },
+            "profile": "Limit Free Buffer Pool On Wayland Compositors"
+        }
+    ],
+    "profiles": [
+        {
+            "name": "KineticWE Compositor Profile",
+            "settings": [
+                {
+                    "key": "GLVidHeapReuseRatio",
+                    "value": 0
+                },
+                {
+                    "key": "HWSTATE_PER_CTX",
+                    "value": 2
+                }
+            ]
+        },
+        {
+            "name": "Limit Free Buffer Pool On Wayland Compositors",
+            "settings": [
+                {
+                    "key": "GLVidHeapReuseRatio",
+                    "value": 0
+                }
+            ]
+        }
+    ]
+}
+EOF
+    chmod 644 /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
+fi
+
+echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
+flatpak install -y flathub com.bambulab.BambuStudio
+flatpak update -y
+
+KERNEL_ARGS="split_lock_detect=off"
+if [ "$INSTALAR_NVIDIA" = true ]; then
+    KERNEL_ARGS="$KERNEL_ARGS nvidia_drm.modeset=1 nvidia_drm.fbdev=1"
+fi
+
+if [ -d "/boot/loader/entries" ]; then
+    echo " -> Configurando parámetros en systemd-boot..."
+    for entry in /boot/loader/entries/*.conf; do
+        for arg in $KERNEL_ARGS; do
+            if ! grep -q "$arg" "$entry"; then
+                sed -i "/^options / s/$/ $arg/" "$entry"
+            fi
+        done
+    done
+elif [ -f "/etc/default/grub" ]; then
+    echo " -> Configurando parámetros en GRUB..."
+    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
+    if ! grep -q "split_lock_detect=off" /etc/default/grub; then
+        sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/GRUB_CMDLINE_LINUX_DEFAULT=\"$KERNEL_ARGS /" /etc/default/grub
+    fi
+    grub-mkconfig -o /boot/grub/grub.cfg
+fi
+
+mkinitcpio -P
+
+# ============================================================
+# PASO 9: AUTOMATIZACIÓN Y MANTENIMIENTO (ARCH EDITION)
+# ============================================================
+echo -e "\n${VERDE}[9/10] Configurando Snapper y comando 'mantenimiento'...${NC}"
+
+if [ "$(stat -f -c %T /)" = "btrfs" ]; then
+    echo " -> Configurando Snapper para snapshots de BTRFS..."
+    pacman -S --noconfirm --needed snapper snap-pac
+    snapper -c root create-config / 2>/dev/null || true
+    systemctl enable --now snapper-timeline.timer
+    systemctl enable --now snapper-cleanup.timer
+else
+    echo " -> Raíz no es BTRFS (es $(stat -f -c %T /)). Omitiendo Snapper..."
+fi
+
+mkdir -p /usr/local/sbin /usr/local/bin
+
+echo " -> Creando script de actualización manual en /usr/local/sbin/actualizar-luciole..."
+cat << 'EOF' > /usr/local/sbin/actualizar-luciole
+#!/bin/bash
+
+if [ "$EUID" -ne 0 ]; then
+    echo -e "\e[31m[ERROR]\e[0m Este script requiere permisos de administrador."
+    echo -e "Por favor, ejecútalo usando: \e[1msudo actualizar-luciole\e[0m"
+    exit 1
+fi
+
+set -e
+
+REPO_URL="https://github.com/noctalia-dev/luciole.git"
+BUILD_DIR="/tmp/luciole-update"
+COMMIT_FILE="/usr/local/share/luciole.commit"
+
+echo "=== Actualizando Luciole desde GitHub ==="
+rm -rf "$BUILD_DIR"
+git clone --depth 1 "$REPO_URL" "$BUILD_DIR"
+
+NEW_COMMIT=$(git -C "$BUILD_DIR" rev-parse HEAD)
+OLD_COMMIT=$(cat "$COMMIT_FILE" 2>/dev/null || echo "ninguno")
+
+if [ "$NEW_COMMIT" == "$OLD_COMMIT" ]; then
+    echo " -> Ya tienes la última versión compilada (${NEW_COMMIT:0:7}). No hace falta recompilar."
+    rm -rf "$BUILD_DIR"
+    exit 0
+fi
+
+echo " -> Compilando nueva versión (${NEW_COMMIT:0:7})..."
+meson setup "$BUILD_DIR/build" "$BUILD_DIR" --prefix=/usr/local --buildtype=release
+ninja -C "$BUILD_DIR/build"
+ninja -C "$BUILD_DIR/build" install
+
+mkdir -p /usr/local/share
+echo "$NEW_COMMIT" > "$COMMIT_FILE"
+rm -rf "$BUILD_DIR"
+
+echo "=== Luciole actualizado con éxito a ${NEW_COMMIT:0:7} ==="
+EOF
+
+chmod +x /usr/local/sbin/actualizar-luciole
+[ /usr/local/sbin/actualizar-luciole -ef /usr/local/bin/actualizar-luciole ] || ln -sf /usr/local/sbin/actualizar-luciole /usr/local/bin/actualizar-luciole
+
+
+cat << 'EOF' > /usr/local/sbin/mantenimiento
+#!/bin/bash
+
+if [ "$EUID" -ne 0 ]; then
+    echo -e "\e[31m[ERROR]\e[0m Este script requiere permisos de administrador."
+    echo -e "Por favor, ejecútalo usando: \e[1msudo mantenimiento\e[0m"
+    exit 1
+fi
+
+set -e
+
+# Detectar sistema operativo (fedora o arch)
+source /etc/os-release
+
+echo "=== Iniciando mantenimiento del sistema ($NAME) ==="
+
+if [[ "$ID" == "fedora" ]]; then
+    echo "-> 1. Actualizando paquetes generales (excluyendo kernel)..."
+    dnf upgrade --refresh -y --exclude="kernel-cachyos*"
+
+    echo "-> 2. Actualizando Flatpaks..."
+    flatpak update -y
+
+    echo "-> 3. Limpiando kernels antiguos y paquetes huérfanos..."
+    OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
+    [ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
+    dnf autoremove -y
+    dnf clean all
+
+    # Comprobar si hay un kernel nuevo pendiente (código 100 = hay actualizaciones)
+    set +e
+    dnf check-update "kernel-cachyos*" >/dev/null 2>&1
+    KERNEL_UPDATE=$?
+    set -e
+
+    if [ "$KERNEL_UPDATE" -eq 100 ]; then
+        echo -e "\n\e[1;33m========================================================\e[0m"
+        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
+        echo -e " Instálalo ejecutando este comando y espera a que termine:"
+        echo -e "\n   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\"\e[0m"
+        echo -e "\e[1;33m========================================================\e[0m\n"
+    fi
+
+elif [[ "$ID" == "arch" ]]; then
+    echo "-> 1. Sincronizando bases de datos..."
+    pacman -Sy
+
+    # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
+    KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
+
+    echo "-> 2. Actualizando paquetes generales (excluyendo kernel)..."
+    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open"
+
+    echo "-> 3. Actualizando Flatpaks..."
+    flatpak update -y
+
+    echo "-> 4. Limpiando paquetes huérfanos y caché..."
+    ORPHANS=$(pacman -Qdtq || true)
+    [ -n "$ORPHANS" ] && pacman -Rns --noconfirm $ORPHANS
+    pacman -Sc --noconfirm
+
+    if [ -n "$KERNEL_PENDING" ]; then
+        echo -e "\n\e[1;33m========================================================\e[0m"
+        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
+        echo -e " Instálalo ejecutando este comando y espera a que termine:"
+        echo -e "\n   \e[1;32msudo pacman -Syu\e[0m"
+        echo -e "\e[1;33m========================================================\e[0m\n"
+    fi
+        # Comprobar si hay nueva versión de Luciole en GitHub (solo si está compilado localmente)
+    if [ -f "/usr/local/share/luciole.commit" ]; then
+        LOCAL_LUCIOLE=$(cat /usr/local/share/luciole.commit 2>/dev/null || true)
+        REMOTE_LUCIOLE=$(git ls-remote https://github.com/noctalia-dev/luciole.git HEAD 2>/dev/null | awk '{print $1}' || true)
+        if [ -n "$REMOTE_LUCIOLE" ] && [ "$LOCAL_LUCIOLE" != "$REMOTE_LUCIOLE" ]; then
+            echo -e "\n\e[1;36m========================================================\e[0m"
+            echo -e "\e[1;36m [i] Hay una actualización de Luciole disponible en GitHub.\e[0m"
+            echo -e " Cuando tengas un momento, compílala ejecutando:"
+            echo -e "\n   \e[1;32msudo actualizar-luciole\e[0m"
+            echo -e "\e[1;36m========================================================\e[0m\n"
+        fi
+    fi
+fi
+
+echo "=== Mantenimiento completado con éxito ==="
+EOF
+
+chmod +x /usr/local/sbin/mantenimiento
+[ /usr/local/sbin/mantenimiento -ef /usr/local/bin/mantenimiento ] || ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
+
+# ============================================================
+# PASO 10: DIAGNÓSTICO
+# ============================================================
+echo -e "\n${VERDE}[10/10] Diagnóstico de arranque...${NC}"
+systemd-analyze || true
+echo -e "\n${AZUL}Servicios más lentos (top 10):${NC}"
+systemd-analyze blame | head -n 10 || true
+
+echo -e "\n${AZUL}=====================================================${NC}"
+echo -e "            PROCESO DE CARGA TERMINADO               "
+echo -e "${AZUL}=====================================================${NC}"
+echo -e "${VERDE}Todo listo. Reinicia el equipo con: sudo reboot${NC}"
+
+### Cómo comprobar que no se ha perdido nada al unir las 5 partes
+# bash -n setup-arch-kinetic.sh
