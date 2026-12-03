@@ -754,33 +754,6 @@ EOF
 chmod +x /usr/local/sbin/mantenimiento
 [ /usr/local/sbin/mantenimiento -ef /usr/local/bin/mantenimiento ] || ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
 
-# Temporizador mensual automático (systemd timer)
-echo " -> Programando ejecución mensual automática..."
-cat << 'EOF' > /etc/systemd/system/mantenimiento-mensual.service
-[Unit]
-Description=Mantenimiento mensual del sistema (DNF, Flatpak, CachyOS y NVIDIA)
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/mantenimiento
-EOF
-
-cat << 'EOF' > /etc/systemd/system/mantenimiento-mensual.timer
-[Unit]
-Description=Ejecutar mantenimiento del sistema una vez al mes
-
-[Timer]
-OnCalendar=monthly
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-EOF
-
-systemctl daemon-reload
-systemctl enable --now mantenimiento-mensual.timer
 
 # Paso 10: Diagnóstico
 echo -e "\n${VERDE}[10/10] Diagnóstico de arranque...${NC}"
