@@ -355,9 +355,11 @@ if [ "$PERFIL_CPU" = "amd" ]; then
 fi
 
 # Paso 6: Aplicaciones de Gaming y script game-perf
-echo -e "\n${VERDE}[6/10] Instalando aplicaciones de gaming y drivers gráficos...${NC}"
+echo -e "\n${VERDE}[6/10] Instalando drivers gráficos y aplicaciones de gaming...${NC}"
+pacman -S --noconfirm --needed "${PAQUETES_GRAFICOS[@]}"
+
 pacman -S --noconfirm --needed \
-    discord steam proton-cachyos \
+    discord steam proton-cachyos-slr \
     mangohud lib32-mangohud \
     gamescope gamemode lib32-gamemode \
     python-gobject ffmpeg gst-libav gst-plugins-good gst-plugins-bad gst-plugins-ugly
@@ -471,9 +473,6 @@ if __name__ == "__main__":
     main()
 EOF
 chmod 755 /usr/bin/game-perf
-
-echo " -> Instalando drivers gráficos del perfil seleccionado..."
-pacman -S --noconfirm --needed "${PAQUETES_GRAFICOS[@]}"
 
 # Paso 7: Activos estéticos y rutas por usuario
 echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
