@@ -6,7 +6,6 @@ sudo sed -i 's|sock.connect|os.unlink("/run/kineticos-gamemode-autologin") if os
 
 
 
-
 printf '%s\n' \
 '#!/usr/bin/env bash' \
 'set -euo pipefail' \
@@ -16,5 +15,3 @@ printf '%s\n' \
 'sleep 4' \
 'printf "[terminal]\nvt = 2\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
 and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
-
-
