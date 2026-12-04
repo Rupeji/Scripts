@@ -12,7 +12,6 @@ cat << EOF > /etc/systemd/system/kineticos-gamescope-vt3.service
 [Unit]
 Description=Steam Gaming Mode Nativo en TTY3
 After=systemd-user-sessions.service
-Conflicts=getty@tty3.service
 
 [Service]
 Type=simple
@@ -28,15 +27,15 @@ Environment=XDG_RUNTIME_DIR=/run/user/${DECK_UID}
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_CURRENT_DESKTOP=gamescope
 Environment=DESKTOP_SESSION=gamescope-session-steam
-ExecStartPre=-/usr/bin/chvt 3
+ExecStartPre=+/usr/bin/chvt 3
 ExecStart=/bin/sh -c 'systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY; exec /usr/bin/gamescope-session-plus steam'
-ExecStopPost=-/bin/sh -c 'sleep 0.5; /usr/bin/chvt 2'
+ExecStopPost=+/usr/bin/chvt 2
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
-# 2. Helper ejecutable sin argumentos (sin matar la sesión antes de tiempo)
+# 2. Helper ejecutable sin argumentos
 cat << 'EOF' > /usr/local/bin/ir-a-gamemode
 #!/usr/bin/env bash
 exec /usr/bin/systemctl start --no-block kineticos-gamescope-vt3.service
@@ -71,4 +70,4 @@ EOF
 chown -R "${DECK_USER}:${DECK_USER}" /home/"${DECK_USER}"/.local/share/applications
 
 systemctl daemon-reload
-echo "✅ Opción 1 corregida. Prueba ahora."
+echo "✅ Opción 1 con permisos root en chvt lista."
