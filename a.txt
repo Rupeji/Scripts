@@ -30,3 +30,14 @@ printf '%s\n' \
 'recv_msg(sock)' \
 'sock.close()' | sudo tee /usr/local/bin/kineticos-autologin-greeter > /dev/null
 and sudo chmod 755 /usr/local/bin/kineticos-autologin-greeter
+
+
+
+
+
+printf '%s\n' \
+'#!/usr/bin/env bash' \
+'set -euo pipefail' \
+'printf "[terminal]\nvt = 2\n\n[initial_session]\ncommand = \"/usr/local/bin/kineticos-autologin-greeter\"\nuser = \"greetd\"\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' \
+'systemctl restart greetd.service' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
+and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
