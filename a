@@ -1,6 +1,1 @@
-printf '%s\n' '#!/usr/bin/env bash' 'exec /usr/bin/systemctl start kineticos-return-gamemode.service' | sudo tee /usr/local/bin/ir-a-gamemode > /dev/null; and sudo chmod 755 /usr/local/bin/ir-a-gamemode
-
-
-
-
-printf '%s\n' '[Desktop Entry]' 'Name=Modo Juego Nativo' 'Exec=/usr/local/bin/ir-a-gamemode' 'Icon=steam' 'Terminal=false' 'Type=Application' 'Categories=Game;System;' > ~/.local/share/applications/modo-juego-nativo.desktop
+sudo rm -f /etc/pam.d/greetd /usr/local/bin/kineticos-autologin-greeter /usr/local/bin/kineticos-return-gamemode /usr/local/bin/ir-a-gamemode /etc/systemd/system/kineticos-return-gamemode.service /etc/polkit-1/rules.d/50-kineticos-gamemode.rules; and rm -f ~/.local/share/applications/volver-a-gamemode.desktop ~/.local/share/applications/modo-juego-nativo.desktop; and sudo systemctl daemon-reload
