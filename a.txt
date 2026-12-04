@@ -1,5 +1,7 @@
-printf '[terminal]\nvt = 2\n\n[default_session]\ncommand = "/usr/bin/noctalia-greeter-session -- --session KineticWE"\nuser = "greetd"\n' | sudo tee /etc/greetd/config.toml > /dev/null
+cat /usr/share/wayland-sessions/gamescope-session-steam.desktop
 
 
-steamosctl --help
-cat /usr/share/wayland-sessions/gamescope-session.desktop 2>/dev/null || ls -l /usr/share/wayland-sessions/
+
+
+
+steamosctl switch-to-game-mode
