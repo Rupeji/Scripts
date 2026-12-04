@@ -1,4 +1,3 @@
-cat << 'EOF' > /tmp/prueba-op2.sh
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -102,6 +101,3 @@ POLKIT_EOF
 
 systemctl daemon-reload
 echo "✅ Opción 2 lista."
-EOF
-chmod +x /tmp/prueba-op2.sh
-and sudo /tmp/prueba-op2.sh
