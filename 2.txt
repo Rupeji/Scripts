@@ -1,2 +1,1 @@
-mkdir -p ~/.local/share/applications
-printf '%s\n' '[Desktop Entry]' 'Name=Volver al Modo Juego' 'Name[en]=Return to Gaming Mode' 'Comment=Reiniciar la sesión y volver a Steam Big Picture' 'Comment[en]=Restart session and return to Steam Big Picture' 'Exec=systemctl start kineticos-return-gamemode.service' 'Icon=steam' 'Terminal=false' 'Type=Application' 'Categories=Game;System;' > ~/.local/share/applications/volver-a-gamemode.desktop
+sudo /usr/bin/systemctl start kineticos-return-gamemode.service
