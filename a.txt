@@ -1,30 +1,40 @@
-
-  Veronica@Bazzite /var/home/veronica   13:34  ⏱️ 0s  
-❯ journalctl --user -u gamescope-session-plus@steam.service -n 25 --no-pager
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/deckhd.steamdeck.deckhd-lcd.lua' (id: 6)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/gpd.win4.lcd.lua' (id: 7)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongo.lcd.lua' (id: 8)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongo2.oled.lua' (id: 9)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongos.lcd.lua' (id: 10)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/onexplayer.f1.oled.lua' (id: 11)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/valve.steamdeck.lcd.lua' (id: 12)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/valve.steamdeck.oled.lua' (id: 13)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/zotac.zone.oled.lua' (id: 14)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/usr/share/gamescope/scripts/50-custom'
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/usr/share/gamescope/scripts/50-custom/50-disable-explicit-sync.lua'
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/50-custom/50-disable-explicit-sync.lua/50-disable-explicit-sync.lua' (id: 15)
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/etc/gamescope/scripts'
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Warn]  scriptmgr: Directory '/etc/gamescope/scripts' does not exist
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/home/veronica/.config/gamescope/scripts'
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Warn]  scriptmgr: Directory '/home/veronica/.config/gamescope/scripts' does not exist
-dic 04 13:33:08 bazzite gamescope-session-plus[25000]: Failed to connect to wayland socket: wayland-0.
-dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + echo 'gamescope failed'
-dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + kill -9 25000
-dic 04 13:33:13 bazzite gamescope-session-plus[24954]: /usr/share/gamescope-session-plus/gamescope-session-plus: línea 307: kill: (25000) - No existe el proceso
-dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + wait -n 25000
-dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + exit 1
-dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Main process exited, code=exited, status=1/FAILURE
-dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Killing process 24984 (steam_notif_dae) with signal SIGKILL.
-dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Failed with result 'exit-code'.
-
-  Veronica@Bazzite /var/home/veronica   13:36  ⏱️ 0s  
+printf '%s\n' \
+'#!/usr/bin/env python3' \
+'import json, os, socket, struct, subprocess' \
+'' \
+'def send_msg(sock, payload):' \
+'    data = json.dumps(payload).encode("utf-8")' \
+'    sock.sendall(struct.pack("=I", len(data)) + data)' \
+'' \
+'def recv_msg(sock):' \
+'    raw_len = sock.recv(4)' \
+'    if not raw_len:' \
+'        return {}' \
+'    msg_len = struct.unpack("=I", raw_len)[0]' \
+'    return json.loads(sock.recv(msg_len).decode("utf-8"))' \
+'' \
+'user = subprocess.check_output(' \
+'    ["awk", "-F:", "$3 >= 1000 && $3 < 60000 {print $1; exit}", "/etc/passwd"],' \
+'    text=True' \
+').strip()' \
+'' \
+'sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)' \
+'sock.connect(os.environ["GREETD_SOCK"])' \
+'send_msg(sock, {"type": "create_session", "username": user})' \
+'resp = recv_msg(sock)' \
+'while resp.get("type") == "auth_message":' \
+'    send_msg(sock, {"type": "post_auth_message_response", "response": ""})' \
+'    resp = recv_msg(sock)' \
+'' \
+'cmd = ["sh", "-c", "systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY; exec /usr/bin/gamescope-session-plus steam"]' \
+'env = [' \
+'    "XDG_SESSION_TYPE=wayland",' \
+'    "XDG_CURRENT_DESKTOP=gamescope",' \
+'    "DESKTOP_SESSION=gamescope-session-steam",' \
+']' \
+'send_msg(sock, {"type": "start_session", "cmd": cmd, "env": env})' \
+'recv_msg(sock)' \
+'sock.close()' \
+'if os.path.exists("/var/lib/noctalia-greeter/gamemode-autologin"):' \
+'    os.unlink("/var/lib/noctalia-greeter/gamemode-autologin")' | sudo tee /usr/local/bin/kineticos-autologin-greeter > /dev/null
+and sudo chmod 755 /usr/local/bin/kineticos-autologin-greeter
