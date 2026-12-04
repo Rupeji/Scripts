@@ -7,3 +7,8 @@ lines.insert(idx + 1, "ExecStopPost=+/bin/sh -c '\''/usr/bin/chvt 2; sleep 0.5; 
 open(p, "w").write("\n".join(lines) + "\n")
 '
 and sudo systemctl daemon-reload
+
+
+
+
+cat /etc/systemd/system/kineticos-gamescope-vt3.service
