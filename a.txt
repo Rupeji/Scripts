@@ -1,9 +1,20 @@
+sudo cp /etc/pam.d/greetd /etc/pam.d/greetd.bak
+and awk 'NR==1{print; print "auth       sufficient   pam_succeed_if.so file = /run/kineticos-gamemode-autologin"; next}1' /etc/pam.d/greetd.bak | sudo tee /etc/pam.d/greetd > /dev/null
+
+
+sudo sed -i 's|sock.connect|os.unlink("/run/kineticos-gamemode-autologin") if os.path.exists("/run/kineticos-gamemode-autologin") else None\nsock.connect|' /usr/local/bin/kineticos-autologin-greeter
+
+
+
+
 printf '%s\n' \
 '#!/usr/bin/env bash' \
 'set -euo pipefail' \
+'touch /run/kineticos-gamemode-autologin' \
 'printf "[terminal]\nvt = 2\n\n[default_session]\ncommand = \"/usr/local/bin/kineticos-autologin-greeter\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' \
 'systemctl restart greetd.service' \
 'sleep 4' \
 'printf "[terminal]\nvt = 2\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
 and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
+
 
