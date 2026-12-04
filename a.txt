@@ -2,7 +2,4 @@ awk 'NR==1{print; print "auth       sufficient   pam_exec.so quiet /usr/bin/test
 
 
 
-sudo sed -i 's|/run/kineticos-gamemode-autologin|/var/lib/noctalia-greeter/gamemode-autologin|g' /usr/local/bin/kineticos-autologin-greeter
-
-
-sudo sed -i 's|/run/kineticos-gamemode-autologin|/var/lib/noctalia-greeter/gamemode-autologin|g' /usr/local/bin/kineticos-return-gamemode
+journalctl -u greetd -u kineticos-return-gamemode -n 30 --no-pager
