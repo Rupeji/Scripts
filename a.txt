@@ -1,13 +1,32 @@
 printf '%s\n' \
-'#!/usr/bin/env bash' \
-'set -euo pipefail' \
-'DECK_USER=$(awk -F: '\''$3 >= 1000 && $3 < 60000 {print $1; exit}'\'' /etc/passwd)' \
-'printf "[terminal]\nvt = 2\n\n[initial_session]\ncommand = \"/usr/bin/gamescope-session-plus steam\"\nuser = \"%s\"\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" "$DECK_USER" > /etc/greetd/config.toml' \
-'rm -rf /run/greetd*' \
-'systemctl restart greetd.service' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
-and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
-
-
-
-
-sudo /usr/local/bin/kineticos-return-gamemode
+'#!/usr/bin/env python3' \
+'import json, os, socket, struct, subprocess' \
+'' \
+'def send_msg(sock, payload):' \
+'    data = json.dumps(payload).encode("utf-8")' \
+'    sock.sendall(struct.pack("=I", len(data)) + data)' \
+'' \
+'def recv_msg(sock):' \
+'    raw_len = sock.recv(4)' \
+'    if not raw_len:' \
+'        return {}' \
+'    msg_len = struct.unpack("=I", raw_len)[0]' \
+'    return json.loads(sock.recv(msg_len).decode("utf-8"))' \
+'' \
+'user = subprocess.check_output(' \
+'    ["awk", "-F:", "$3 >= 1000 && $3 < 60000 {print $1; exit}", "/etc/passwd"],' \
+'    text=True' \
+').strip()' \
+'' \
+'sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)' \
+'sock.connect(os.environ["GREETD_SOCK"])' \
+'send_msg(sock, {"type": "create_session", "username": user})' \
+'resp = recv_msg(sock)' \
+'while resp.get("type") == "auth_message":' \
+'    send_msg(sock, {"type": "post_auth_message_response", "response": ""})' \
+'    resp = recv_msg(sock)' \
+'' \
+'send_msg(sock, {"type": "start_session", "cmd": ["/usr/bin/gamescope-session-plus", "steam"], "env": []})' \
+'recv_msg(sock)' \
+'sock.close()' | sudo tee /usr/local/bin/kineticos-autologin-greeter > /dev/null
+and sudo chmod 755 /usr/local/bin/kineticos-autologin-greeter
