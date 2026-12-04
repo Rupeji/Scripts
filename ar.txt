@@ -1,1 +1,16 @@
-systemctl --user list-units "*noctalia*" "*kinetic*" --no-pager
+
+  Veronica@Bazzite /var/home/veronica   20:23  ⏱️ 0s  
+❯ systemctl --user list-units "*noctalia*" "*kinetic*" --no-pager
+  UNIT                     LOAD   ACTIVE SUB     DESCRIPTION               
+  kineticwe-shell.service  loaded active running KineticWE Shell (Noctalia)
+  kineticwe-session.target loaded active active  KineticWE Session
+
+Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.
+        SUB    → The low-level unit activation state, values depend on unit type.
+
+2 loaded units listed. Pass --all to see loaded but inactive units, too.
+To show all installed unit files use 'systemctl list-unit-files'.
+
+  Veronica@Bazzite /var/home/veronica   20:24  ⏱️ 0s  
+❯ 
