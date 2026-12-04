@@ -1,17 +1,4 @@
-sudo tee /usr/local/bin/kineticos-return-gamemode << 'EOF' > /dev/null
-#!/usr/bin/env bash
-set -euo pipefail
-DECK_USER="${SUDO_USER:-$(awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' /etc/passwd)}"
+cat /usr/lib/os-session-select /usr/libexec/os-session-select 2>/dev/null
 
-cat << GREETD_EOF > /etc/greetd/config.toml
-[terminal]
-vt = 2
 
-[default_session]
-command = "/usr/bin/gamescope-session-plus steam"
-user = "${DECK_USER}"
-GREETD_EOF
-
-systemctl restart greetd.service
-EOF
-sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
+printf '[terminal]\nvt = 2\n\n[default_session]\ncommand = "/usr/bin/noctalia-greeter-session -- --session KineticWE"\nuser = "greetd"\n' | sudo tee /etc/greetd/config.toml > /dev/null
