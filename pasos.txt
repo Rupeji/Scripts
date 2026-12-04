@@ -1,0 +1,24 @@
+printf '%s\n' \
+'[Unit]' \
+'Description=Volver a Steam Gaming Mode desde KineticWE' \
+'' \
+'[Service]' \
+'Type=oneshot' \
+'ExecStart=/usr/local/bin/kineticos-return-gamemode' | sudo tee /etc/systemd/system/kineticos-return-gamemode.service > /dev/null
+and sudo systemctl daemon-reload
+
+
+
+printf '%s\n' \
+'polkit.addRule(function(action, subject) {' \
+'    if (action.id == "org.freedesktop.systemd1.manage-units" &&' \
+'        (action.lookup("unit") == "greetd.service" || action.lookup("unit") == "kineticos-return-gamemode.service") &&' \
+'        subject.isInGroup("wheel")) {' \
+'        return polkit.Result.YES;' \
+'    }' \
+'});' | sudo tee /etc/polkit-1/rules.d/50-kineticos-gamemode.rules > /dev/null
+
+
+
+
+sed -i 's|Exec=sudo /usr/local/bin/kineticos-return-gamemode|Exec=systemctl start kineticos-return-gamemode.service|' ~/.local/share/applications/volver-a-gamemode.desktop
