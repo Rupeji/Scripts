@@ -1,1 +1,29 @@
-journalctl --user -u gamescope-session-plus@steam.service -n 25 --no-pager
+  Veronica@Bazzite /var/home/veronica   13:34  ⏱️ 0s  
+❯ journalctl --user -u gamescope-session-plus@steam.service -n 25 --no-pager
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/deckhd.steamdeck.deckhd-lcd.lua' (id: 6)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/gpd.win4.lcd.lua' (id: 7)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongo.lcd.lua' (id: 8)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongo2.oled.lua' (id: 9)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/lenovo.legiongos.lcd.lua' (id: 10)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/onexplayer.f1.oled.lua' (id: 11)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/valve.steamdeck.lcd.lua' (id: 12)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/valve.steamdeck.oled.lua' (id: 13)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/00-gamescope/displays/zotac.zone.oled.lua' (id: 14)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/usr/share/gamescope/scripts/50-custom'
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/usr/share/gamescope/scripts/50-custom/50-disable-explicit-sync.lua'
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Running script file '/usr/share/gamescope/scripts/50-custom/50-disable-explicit-sync.lua/50-disable-explicit-sync.lua' (id: 15)
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/etc/gamescope/scripts'
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Warn]  scriptmgr: Directory '/etc/gamescope/scripts' does not exist
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Info]  scriptmgr: Loading scripts from: '/home/veronica/.config/gamescope/scripts'
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: [gamescope] [Warn]  scriptmgr: Directory '/home/veronica/.config/gamescope/scripts' does not exist
+dic 04 13:33:08 bazzite gamescope-session-plus[25000]: Failed to connect to wayland socket: wayland-0.
+dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + echo 'gamescope failed'
+dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + kill -9 25000
+dic 04 13:33:13 bazzite gamescope-session-plus[24954]: /usr/share/gamescope-session-plus/gamescope-session-plus: línea 307: kill: (25000) - No existe el proceso
+dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + wait -n 25000
+dic 04 13:33:13 bazzite gamescope-session-plus[24954]: + exit 1
+dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Main process exited, code=exited, status=1/FAILURE
+dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Killing process 24984 (steam_notif_dae) with signal SIGKILL.
+dic 04 13:33:13 bazzite systemd[22749]: gamescope-session-plus@steam.service: Failed with result 'exit-code'.
+
+  Veronica@Bazzite /var/home/veronica   13:34  ⏱️ 0s 
