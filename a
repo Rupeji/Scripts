@@ -1,0 +1,1 @@
+journalctl -u kineticos-return-gamemode -u greetd -n 20 --no-pager
