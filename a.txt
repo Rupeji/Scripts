@@ -1,5 +1,5 @@
-sudo cp /etc/pam.d/greetd /etc/pam.d/greetd.bak
-and awk 'NR==1{print; print "auth       sufficient   pam_succeed_if.so file = /run/kineticos-gamemode-autologin"; next}1' /etc/pam.d/greetd.bak | sudo tee /etc/pam.d/greetd > /dev/null
+awk 'NR==1{print; print "auth       sufficient   pam_succeed_if.so file = /run/kineticos-gamemode-autologin"; next}1' /usr/lib/pam.d/greetd | sudo tee /etc/pam.d/greetd > /dev/null
+
 
 
 sudo sed -i 's|sock.connect|os.unlink("/run/kineticos-gamemode-autologin") if os.path.exists("/run/kineticos-gamemode-autologin") else None\nsock.connect|' /usr/local/bin/kineticos-autologin-greeter
