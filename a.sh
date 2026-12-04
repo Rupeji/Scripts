@@ -29,7 +29,7 @@ Environment=XDG_CURRENT_DESKTOP=gamescope
 Environment=DESKTOP_SESSION=gamescope-session-steam
 ExecStartPre=+/usr/bin/chvt 3
 ExecStart=/bin/sh -c 'systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY; exec /usr/bin/gamescope-session-plus steam'
-ExecStopPost=+/usr/bin/chvt 2
+ExecStopPost=+/bin/sh -c '/usr/bin/systemctl restart greetd.service; /usr/bin/chvt 2'
 
 [Install]
 WantedBy=multi-user.target
