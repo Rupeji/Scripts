@@ -2,6 +2,12 @@ printf '%s\n' \
 '#!/usr/bin/env bash' \
 'set -euo pipefail' \
 'DECK_USER=$(awk -F: '\''$3 >= 1000 && $3 < 60000 {print $1; exit}'\'' /etc/passwd)' \
-'printf "[terminal]\nvt = 2\n\n[default_session]\ncommand = \"/usr/bin/agreety --cmd '\''/usr/bin/gamescope-session-plus steam'\''\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' \
+'printf "[terminal]\nvt = 2\n\n[initial_session]\ncommand = \"/usr/bin/gamescope-session-plus steam\"\nuser = \"%s\"\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" "$DECK_USER" > /etc/greetd/config.toml' \
+'rm -rf /run/greetd*' \
 'systemctl restart greetd.service' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
 and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
+
+
+
+
+sudo /usr/local/bin/kineticos-return-gamemode
