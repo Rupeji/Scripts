@@ -1,1 +1,1 @@
-sudo sed -i "s|ExecStopPost=+/bin/sh -c '/usr/bin/systemctl restart greetd.service; /usr/bin/chvt 2'|ExecStopPost=+/bin/sh -c 'sleep 1.5; /usr/bin/systemctl restart greetd.service; /usr/bin/chvt 2'|" /etc/systemd/system/kineticos-gamescope-vt3.service; and sudo systemctl daemon-reload
+journalctl -u greetd -u steamos-manager -n 20 --no-pager
