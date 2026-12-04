@@ -1,34 +1,39 @@
-  Veronica@Bazzite /var/home/veronica   13:30  ⏱️ 6s  
-❯ journalctl -u greetd -u kineticos-return-gamemode -n 30 --no-pager
-dic 04 13:24:08 bazzite greetd[19947]: pam_kwallet5(greetd:session): pam_kwallet5: pam_sm_open_session
-dic 04 13:28:53 bazzite systemd[1]: Starting kineticos-return-gamemode.service - Volver a Steam Gaming Mode desde KineticWE...
-dic 04 13:28:53 bazzite systemd[1]: Stopping greetd.service - Greeter daemon...
-dic 04 13:28:53 bazzite systemd[1]: greetd.service: Deactivated successfully.
-dic 04 13:28:53 bazzite systemd[1]: Stopped greetd.service - Greeter daemon.
-dic 04 13:28:53 bazzite systemd[1]: Started greetd.service - Greeter daemon.
-dic 04 13:28:53 bazzite greetd[21892]: pam_unix(greetd-greeter:session): session opened for user greetd(uid=958) by (uid=0)
-dic 04 13:28:54 bazzite greetd[22082]: pam_kwallet5(greetd:setcred): pam_kwallet5: pam_sm_setcred
-dic 04 13:28:54 bazzite greetd[21892]: pam_unix(greetd-greeter:session): session closed for user greetd
-dic 04 13:28:54 bazzite greetd[22082]: pam_unix(greetd:session): session opened for user veronica(uid=1000) by veronica(uid=0)
-dic 04 13:28:54 bazzite greetd[22082]: pam_kwallet5(greetd:session): pam_kwallet5: pam_sm_open_session
-dic 04 13:28:54 bazzite greetd[22082]: pam_kwallet5(greetd:session): pam_kwallet5: not a graphical session, skipping. Use force_run parameter to ignore this.
-dic 04 13:28:57 bazzite systemd[1]: kineticos-return-gamemode.service: Deactivated successfully.
-dic 04 13:28:57 bazzite systemd[1]: Finished kineticos-return-gamemode.service - Volver a Steam Gaming Mode desde KineticWE.
-dic 04 13:28:59 bazzite greetd[22289]: pam_unix(greetd-greeter:session): session opened for user greetd(uid=958) by (uid=0)
-dic 04 13:29:00 bazzite greetd[22439]: pam_exec(greetd:auth): /usr/bin/test failed: exit code 1
-dic 04 13:29:00 bazzite greetd[22439]: pam_unix(greetd:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= rhost=  user=veronica
-dic 04 13:29:00 bazzite greetd[22439]: pam_kwallet5(greetd:auth): pam_kwallet5: pam_sm_authenticate
-dic 04 13:29:00 bazzite greetd[22439]: pam_kwallet5(greetd:auth): pam_kwallet5: Empty or missing password, doing nothing
-dic 04 13:29:01 bazzite greetd[22439]: error: authentication error: pam_authenticate: AUTH_ERR
-dic 04 13:29:01 bazzite greetd[21889]: error: check_children: greeter exited without creating a session
-dic 04 13:29:01 bazzite systemd[1]: greetd.service: Deactivated successfully.
-dic 04 13:29:03 bazzite systemd[1]: greetd.service: Scheduled restart job, restart counter is at 1.
-dic 04 13:29:03 bazzite systemd[1]: Started greetd.service - Greeter daemon.
-dic 04 13:29:03 bazzite greetd[22484]: pam_unix(greetd-greeter:session): session opened for user greetd(uid=958) by (uid=0)
-dic 04 13:29:13 bazzite greetd[22668]: pam_exec(greetd:auth): /usr/bin/test failed: exit code 1
-dic 04 13:29:13 bazzite greetd[22668]: pam_kwallet5(greetd:auth): pam_kwallet5: pam_sm_authenticate
-dic 04 13:29:13 bazzite greetd[22668]: pam_kwallet5(greetd:setcred): pam_kwallet5: pam_sm_setcred
-dic 04 13:29:13 bazzite greetd[22668]: pam_unix(greetd:session): session opened for user veronica(uid=1000) by veronica(uid=0)
-dic 04 13:29:13 bazzite greetd[22668]: pam_kwallet5(greetd:session): pam_kwallet5: pam_sm_open_session
-
-  Veronica@Bazzite /var/home/veronica   13:31  ⏱️ 0s 
+printf '%s\n' \
+'#!/usr/bin/env python3' \
+'import json, os, socket, struct, subprocess' \
+'' \
+'def send_msg(sock, payload):' \
+'    data = json.dumps(payload).encode("utf-8")' \
+'    sock.sendall(struct.pack("=I", len(data)) + data)' \
+'' \
+'def recv_msg(sock):' \
+'    raw_len = sock.recv(4)' \
+'    if not raw_len:' \
+'        return {}' \
+'    msg_len = struct.unpack("=I", raw_len)[0]' \
+'    return json.loads(sock.recv(msg_len).decode("utf-8"))' \
+'' \
+'user = subprocess.check_output(' \
+'    ["awk", "-F:", "$3 >= 1000 && $3 < 60000 {print $1; exit}", "/etc/passwd"],' \
+'    text=True' \
+').strip()' \
+'' \
+'sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)' \
+'sock.connect(os.environ["GREETD_SOCK"])' \
+'send_msg(sock, {"type": "create_session", "username": user})' \
+'resp = recv_msg(sock)' \
+'while resp.get("type") == "auth_message":' \
+'    send_msg(sock, {"type": "post_auth_message_response", "response": ""})' \
+'    resp = recv_msg(sock)' \
+'' \
+'env = [' \
+'    "XDG_SESSION_TYPE=wayland",' \
+'    "XDG_CURRENT_DESKTOP=gamescope",' \
+'    "DESKTOP_SESSION=gamescope-session-steam",' \
+']' \
+'send_msg(sock, {"type": "start_session", "cmd": ["/usr/bin/gamescope-session-plus", "steam"], "env": env})' \
+'recv_msg(sock)' \
+'sock.close()' \
+'if os.path.exists("/var/lib/noctalia-greeter/gamemode-autologin"):' \
+'    os.unlink("/var/lib/noctalia-greeter/gamemode-autologin")' | sudo tee /usr/local/bin/kineticos-autologin-greeter > /dev/null
+and sudo chmod 755 /usr/local/bin/kineticos-autologin-greeter
