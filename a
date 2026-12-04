@@ -1,1 +1,0 @@
-journalctl -u greetd -u steamos-manager -n 20 --no-pager
