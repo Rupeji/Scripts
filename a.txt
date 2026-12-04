@@ -38,6 +38,20 @@ and sudo chmod 755 /usr/local/bin/kineticos-autologin-greeter
 printf '%s\n' \
 '#!/usr/bin/env bash' \
 'set -euo pipefail' \
-'printf "[terminal]\nvt = 2\n\n[initial_session]\ncommand = \"/usr/local/bin/kineticos-autologin-greeter\"\nuser = \"greetd\"\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' \
+'printf "[terminal]\nvt = 2\n\n[default_session]\ncommand = \"/usr/local/bin/kineticos-autologin-greeter\"\nuser = \"greetd\"\n\n[default_session]\ncommand = \"/usr/bin/noctalia-greeter-session -- --session KineticWE\"\nuser = \"greetd\"\n" > /etc/greetd/config.toml' \
 'systemctl restart greetd.service' | sudo tee /usr/local/bin/kineticos-return-gamemode > /dev/null
 and sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
+
+
+
+printf '%s\n' \
+'[Desktop Entry]' \
+'Name=Volver al Modo Juego' \
+'Name[en]=Return to Gaming Mode' \
+'Comment=Reiniciar la sesión y volver a Steam Big Picture' \
+'Comment[en]=Restart session and return to Steam Big Picture' \
+'Exec=systemctl start kineticos-return-gamemode.service' \
+'Icon=steam' \
+'Terminal=false' \
+'Type=Application' \
+'Categories=Game;System;' > ~/.local/share/applications/volver-a-gamemode.desktop
