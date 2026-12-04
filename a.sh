@@ -1,4 +1,4 @@
-sudo tee /usr/libexec/kineticos-return-gamemode << 'EOF' > /dev/null
+sudo tee /usr/local/bin/kineticos-return-gamemode << 'EOF' > /dev/null
 #!/usr/bin/env bash
 set -euo pipefail
 DECK_USER="${SUDO_USER:-$(awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' /etc/passwd)}"
@@ -14,4 +14,4 @@ GREETD_EOF
 
 systemctl restart greetd.service
 EOF
-sudo chmod 755 /usr/libexec/kineticos-return-gamemode
+sudo chmod 755 /usr/local/bin/kineticos-return-gamemode
