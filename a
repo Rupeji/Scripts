@@ -1,1 +1,24 @@
-journalctl -u kineticos-return-gamemode -u greetd -n 20 --no-pager
+  Veronica@Bazzite /var/home/veronica   13:57  ⏱️ 0s  
+❯ journalctl -u kineticos-return-gamemode -u greetd -n 20 --no-pager
+dic 04 13:56:08 bazzite greetd[38530]: pam_kwallet5(greetd:session): pam_kwallet5: pam_sm_open_session
+dic 04 13:56:08 bazzite greetd[38530]: pam_kwallet5(greetd:session): pam_kwallet5: open_session called without kwallet5_key
+dic 04 13:56:11 bazzite systemd[1]: kineticos-return-gamemode.service: Deactivated successfully.
+dic 04 13:56:11 bazzite systemd[1]: Finished kineticos-return-gamemode.service - Volver a Steam Gaming Mode desde KineticWE.
+dic 04 13:57:08 bazzite greetd[38685]: pam_unix(greetd-greeter:session): session opened for user greetd(uid=958) by (uid=0)
+dic 04 13:57:09 bazzite greetd[38863]: pam_exec(greetd:auth): /usr/bin/test failed: exit code 1
+dic 04 13:57:09 bazzite greetd[38863]: pam_unix(greetd:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= rhost=  user=veronica
+dic 04 13:57:09 bazzite greetd[38863]: pam_kwallet5(greetd:auth): pam_kwallet5: pam_sm_authenticate
+dic 04 13:57:09 bazzite greetd[38863]: pam_kwallet5(greetd:auth): pam_kwallet5: Empty or missing password, doing nothing
+dic 04 13:57:11 bazzite greetd[38863]: error: authentication error: pam_authenticate: AUTH_ERR
+dic 04 13:57:11 bazzite greetd[38338]: error: check_children: greeter exited without creating a session
+dic 04 13:57:11 bazzite systemd[1]: greetd.service: Deactivated successfully.
+dic 04 13:57:12 bazzite systemd[1]: greetd.service: Scheduled restart job, restart counter is at 1.
+dic 04 13:57:12 bazzite systemd[1]: Started greetd.service - Greeter daemon.
+dic 04 13:57:12 bazzite greetd[38894]: pam_unix(greetd-greeter:session): session opened for user greetd(uid=958) by (uid=0)
+dic 04 13:57:21 bazzite greetd[39064]: pam_exec(greetd:auth): /usr/bin/test failed: exit code 1
+dic 04 13:57:21 bazzite greetd[39064]: pam_kwallet5(greetd:auth): pam_kwallet5: pam_sm_authenticate
+dic 04 13:57:21 bazzite greetd[39064]: pam_kwallet5(greetd:setcred): pam_kwallet5: pam_sm_setcred
+dic 04 13:57:22 bazzite greetd[39064]: pam_unix(greetd:session): session opened for user veronica(uid=1000) by veronica(uid=0)
+dic 04 13:57:22 bazzite greetd[39064]: pam_kwallet5(greetd:session): pam_kwallet5: pam_sm_open_session
+
+  Veronica@Bazzite /var/home/veronica   13:57  ⏱️ 0s 
