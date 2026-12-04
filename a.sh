@@ -12,6 +12,7 @@ cat << EOF > /etc/systemd/system/kineticos-gamescope-vt3.service
 [Unit]
 Description=Steam Gaming Mode Nativo en TTY3
 After=systemd-user-sessions.service
+Conflicts=getty@tty3.service
 
 [Service]
 Type=simple
@@ -29,16 +30,20 @@ Environment=XDG_CURRENT_DESKTOP=gamescope
 Environment=DESKTOP_SESSION=gamescope-session-steam
 ExecStartPre=-/usr/bin/chvt 3
 ExecStart=/bin/sh -c 'systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY; exec /usr/bin/gamescope-session-plus steam'
-ExecStopPost=-/usr/bin/chvt 2
+ExecStopPost=-/bin/sh -c 'sleep 0.5; /usr/bin/chvt 2'
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
-# 2. Helper ejecutable sin argumentos
+# 2. Helper que arranca Gamescope en tty3 y cierra la sesión de escritorio en tty2 para liberar RAM
 cat << 'EOF' > /usr/local/bin/ir-a-gamemode
 #!/usr/bin/env bash
-exec /usr/bin/systemctl start kineticos-gamescope-vt3.service
+/usr/bin/systemctl start kineticos-gamescope-vt3.service &
+sleep 0.5
+if [ -n "${XDG_SESSION_ID:-}" ]; then
+    loginctl terminate-session "$XDG_SESSION_ID"
+fi
 EOF
 chmod 755 /usr/local/bin/ir-a-gamemode
 
@@ -53,5 +58,21 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
+# 4. Actualizar el lanzador local para que apunte a /usr/local/bin/ir-a-gamemode (sin argumentos)
+mkdir -p /home/"${DECK_USER}"/.local/share/applications
+cat << 'EOF' > /home/"${DECK_USER}"/.local/share/applications/volver-a-gamemode.desktop
+[Desktop Entry]
+Name=Volver al Modo Juego
+Name[en]=Return to Gaming Mode
+Comment=Cerrar escritorio y entrar en Steam Gaming Mode nativo
+Comment[en]=Exit desktop and enter native Steam Gaming Mode
+Exec=/usr/local/bin/ir-a-gamemode
+Icon=steam
+Terminal=false
+Type=Application
+Categories=Game;System;
+EOF
+chown -R "${DECK_USER}:${DECK_USER}" /home/"${DECK_USER}"/.local/share/applications
+
 systemctl daemon-reload
-echo "✅ Opción 1 (TTY3) instalada. Ejecuta: /usr/local/bin/ir-a-gamemode"
+echo "✅ Opción 1 actualizada. Prueba ahora desde el menú o con /usr/local/bin/ir-a-gamemode"
