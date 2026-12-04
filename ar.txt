@@ -1,10 +1,9 @@
 sudo python3 -c '
 p = "/etc/systemd/system/kineticos-gamescope-vt3.service"
 txt = open(p).read()
-lines = [l for l in txt.splitlines() if not l.startswith("ExecStart=") and not l.startswith("ExecStopPost=")]
-idx = next(i for i, l in enumerate(lines) if l.startswith("ExecStartPre="))
-lines.insert(idx + 1, "ExecStart=/bin/sh -c '\''systemctl --user stop gamescope-session-plus@steam.service 2>/dev/null || true; systemctl --user reset-failed gamescope-session-plus@steam.service 2>/dev/null || true; systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY; exec /usr/bin/gamescope-session-plus steam'\''")
-lines.insert(idx + 2, "ExecStopPost=+/bin/sh -c '\''/usr/bin/systemctl restart greetd.service; sleep 1; /usr/bin/chvt 2'\''")
+lines = [l for l in txt.splitlines() if not l.startswith("ExecStopPost=")]
+idx = next(i for i, l in enumerate(lines) if l.startswith("ExecStart="))
+lines.insert(idx + 1, "ExecStopPost=+/bin/sh -c '\''/usr/bin/systemctl restart greetd.service; /usr/bin/systemd-run --on-active=1 /usr/bin/chvt 2'\''")
 open(p, "w").write("\n".join(lines) + "\n")
 '
 and sudo systemctl daemon-reload
