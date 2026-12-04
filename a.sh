@@ -36,14 +36,10 @@ ExecStopPost=-/bin/sh -c 'sleep 0.5; /usr/bin/chvt 2'
 WantedBy=multi-user.target
 EOF
 
-# 2. Helper que arranca Gamescope en tty3 y cierra la sesión de escritorio en tty2 para liberar RAM
+# 2. Helper ejecutable sin argumentos (sin matar la sesión antes de tiempo)
 cat << 'EOF' > /usr/local/bin/ir-a-gamemode
 #!/usr/bin/env bash
-/usr/bin/systemctl start kineticos-gamescope-vt3.service &
-sleep 0.5
-if [ -n "${XDG_SESSION_ID:-}" ]; then
-    loginctl terminate-session "$XDG_SESSION_ID"
-fi
+exec /usr/bin/systemctl start --no-block kineticos-gamescope-vt3.service
 EOF
 chmod 755 /usr/local/bin/ir-a-gamemode
 
@@ -58,14 +54,14 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
-# 4. Actualizar el lanzador local para que apunte a /usr/local/bin/ir-a-gamemode (sin argumentos)
+# 4. Lanzador .desktop limpio apuntando a /usr/local/bin/ir-a-gamemode
 mkdir -p /home/"${DECK_USER}"/.local/share/applications
 cat << 'EOF' > /home/"${DECK_USER}"/.local/share/applications/volver-a-gamemode.desktop
 [Desktop Entry]
 Name=Volver al Modo Juego
 Name[en]=Return to Gaming Mode
-Comment=Cerrar escritorio y entrar en Steam Gaming Mode nativo
-Comment[en]=Exit desktop and enter native Steam Gaming Mode
+Comment=Entrar en Steam Gaming Mode nativo
+Comment[en]=Enter native Steam Gaming Mode
 Exec=/usr/local/bin/ir-a-gamemode
 Icon=steam
 Terminal=false
@@ -75,4 +71,4 @@ EOF
 chown -R "${DECK_USER}:${DECK_USER}" /home/"${DECK_USER}"/.local/share/applications
 
 systemctl daemon-reload
-echo "✅ Opción 1 actualizada. Prueba ahora desde el menú o con /usr/local/bin/ir-a-gamemode"
+echo "✅ Opción 1 corregida. Prueba ahora."
