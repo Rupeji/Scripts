@@ -1,7 +1,2 @@
-cat /usr/share/wayland-sessions/gamescope-session-steam.desktop
-
-
-
-
-
-steamosctl switch-to-game-mode
+printf '[terminal]\nvt = 2\n\n[initial_session]\ncommand = "/usr/bin/gamescope-session-plus steam"\nuser = "veronica"\n\n[default_session]\ncommand = "/usr/bin/noctalia-greeter-session -- --session KineticWE"\nuser = "greetd"\n' | sudo tee /etc/greetd/config.toml > /dev/null
+and sudo systemctl restart greetd.service
