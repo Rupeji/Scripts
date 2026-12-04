@@ -1,0 +1,29 @@
+  Veronica@Bazzite /var/home/veronica   17:59  ⏱️ 18s  
+❯ systemctl restart kineticos-flatpak-installations.service
+Job for kineticos-flatpak-installations.service failed because the control process exited with error code.
+See "systemctl status kineticos-flatpak-installations.service" and "journalctl -xeu kineticos-flatpak-installations.service" for details.
+
+  Veronica@Bazzite /var/home/veronica   17:59  ⏱️ 8s  
+❯ systemctl status kineticos-flatpak-installations.service
+× kineticos-flatpak-installations.service - Instalar Flatpaks del sistema declarados por el usuario
+     Loaded: loaded (/usr/lib/systemd/system/kineticos-flatpak-installations.service; enabled; preset: disabled)
+    Drop-In: /usr/lib/systemd/system/service.d
+             └─10-timeout-abort.conf
+     Active: failed (Result: exit-code) since Fri 2026-12-04 17:59:38 CET; 15s ago
+ Invocation: 3e694809bc7a4f75b0aa7719fdf6bff7
+    Process: 5543 ExecStart=/usr/libexec/kineticos-install-flatpaks (code=exited, status=1/FAILURE)
+   Main PID: 5543 (code=exited, status=1/FAILURE)
+   Mem peak: 28.3M
+        CPU: 1.530s
+
+dic 04 17:59:37 bazzite flatpak[5582]: libostree HTTP error from remote flathub for <https://dl.flathub.org/repo/objects/90/733457cafc7421da7c53d7d5c98355f9274a95910e6870e22bc79edcddf37b.filez>: Stream error>
+dic 04 17:59:37 bazzite flatpak[5582]: libostree HTTP error from remote flathub for <https://dl.flathub.org/repo/objects/00/557e6a18f6e96ba6fd82171ebdbcccc69d2b9b23dc94ce87e9b2e8bc4ba7bf.filez>: Stream error>
+dic 04 17:59:38 bazzite flatpak[5582]: libostree HTTP error from remote flathub for <https://dl.flathub.org/repo/objects/00/557e6a18f6e96ba6fd82171ebdbcccc69d2b9b23dc94ce87e9b2e8bc4ba7bf.filez>: Stream error>
+dic 04 17:59:38 bazzite flatpak[5582]: libostree HTTP error from remote flathub for <https://dl.flathub.org/repo/objects/90/733457cafc7421da7c53d7d5c98355f9274a95910e6870e22bc79edcddf37b.filez>: Stream error>
+dic 04 17:59:38 bazzite flatpak[5582]: libostree HTTP error from remote flathub for <https://dl.flathub.org/repo/objects/00/557e6a18f6e96ba6fd82171ebdbcccc69d2b9b23dc94ce87e9b2e8bc4ba7bf.filez>: Stream error>
+dic 04 17:59:38 bazzite kineticos-install-flatpaks[5582]: Error: Fallo al instalar com.discordapp.Discord: Mientras se está cargando app/com.discordapp.Discord/x86_64/stable desde el repositorio remoto flath>
+dic 04 17:59:38 bazzite systemd[1]: kineticos-flatpak-installations.service: Main process exited, code=exited, status=1/FAILURE
+dic 04 17:59:38 bazzite systemd[1]: kineticos-flatpak-installations.service: Failed with result 'exit-code'.
+dic 04 17:59:38 bazzite systemd[1]: Failed to start kineticos-flatpak-installations.service - Instalar Flatpaks del sistema declarados por el usuario.
+dic 04 17:59:38 bazzite systemd[1]: kineticos-flatpak-installations.service: Consumed 1.530s CPU time over 3.379s wall clock time, 28.3M memory peak.
+lines 1-21/21 (END)
