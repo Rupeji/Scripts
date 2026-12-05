@@ -235,7 +235,7 @@ if rpm -q zram-generator-defaults &>/dev/null; then
 else
     dnf install -y cachyos-settings
 fi
-dnf install -y kernel-cachyos scx-scheds scx-tools ananicy-cpp cachyos-ananicy-rules
+dnf install -y --exclude=scx-tools kernel-cachyos scx-scheds ananicy-cpp cachyos-ananicy-rules
 setsebool -P domain_kernel_load_modules on
 
 if [ "$INSTALAR_NVIDIA" = true ]; then
