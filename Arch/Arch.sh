@@ -757,6 +757,13 @@ if [ "$INSTALAR_IMPRESORAS" = true ]; then
 
     systemctl enable --now cups.service avahi-daemon.service 2>/dev/null || true
 
+    if [ -f /etc/nsswitch.conf ] && ! grep -q "mdns" /etc/nsswitch.conf; then
+        sed -i '/^hosts:/ s/resolve/mdns_minimal [NOTFOUND=return] resolve/' /etc/nsswitch.conf
+        if ! grep -q "mdns" /etc/nsswitch.conf; then
+            sed -i '/^hosts:/ s/dns/mdns_minimal [NOTFOUND=return] dns/' /etc/nsswitch.conf
+        fi
+    fi
+
     usermod -aG lp "$TARGET_USER" 2>/dev/null || true
     getent group sys >/dev/null && usermod -aG sys "$TARGET_USER" 2>/dev/null || true
     getent group scanner >/dev/null && usermod -aG scanner "$TARGET_USER" 2>/dev/null || true
