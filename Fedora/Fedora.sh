@@ -139,7 +139,7 @@ configurar_paquetes_graficos() {
             ;;
         generica)
             INSTALAR_NVIDIA=false
-            PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools"
+            PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers spice-vdagent mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools"
             ;;
     esac
 }
