@@ -208,6 +208,7 @@ configurar_paquetes_graficos() {
                 vulkan-swrast
                 lib32-vulkan-swrast
                 vulkan-virtio
+                spice-vdagent
                 lib32-vulkan-virtio
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
