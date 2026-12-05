@@ -205,6 +205,10 @@ configurar_paquetes_graficos() {
             PAQUETES_GRAFICOS=(
                 mesa
                 lib32-mesa
+                vulkan-swrast
+                lib32-vulkan-swrast
+                vulkan-virtio
+                lib32-vulkan-virtio
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
