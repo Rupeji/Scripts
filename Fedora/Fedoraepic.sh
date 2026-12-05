@@ -36,6 +36,165 @@ if [ -z "$USER_HOME" ] || [ ! -d "$USER_HOME" ]; then
     exit 1
 fi
 
+# ============================================================
+# AUTODETECCIÓN DE HARDWARE (CPU, GPU(s) Y TIPO DE EQUIPO)
+# ============================================================
+PERFIL_CPU="desconocido"
+CPU_MODELO="Desconocido"
+PERFIL_GPU="generica"
+ES_PORTATIL=false
+
+# 1. Procesador
+CPU_VENDOR=$(awk -F: '/^vendor_id/{gsub(/^[ \t]+/, "", $2); print $2; exit}' /proc/cpuinfo 2>/dev/null || true)
+CPU_MODELO=$(awk -F: '/^model name/{gsub(/^[ \t]+/, "", $2); print $2; exit}' /proc/cpuinfo 2>/dev/null || true)
+[ -z "$CPU_MODELO" ] && CPU_MODELO="Procesador no identificado"
+
+case "$CPU_VENDOR" in
+    AuthenticAMD) PERFIL_CPU="amd" ;;
+    GenuineIntel) PERFIL_CPU="intel" ;;
+    *)            PERFIL_CPU="desconocido" ;;
+esac
+
+# 2. Gráfica(s) PCI (sin depender de lspci)
+TIENE_NVIDIA=false
+TIENE_AMD_GPU=false
+TIENE_INTEL_GPU=false
+
+for dev in /sys/bus/pci/devices/*; do
+    [ -r "$dev/class" ] && [ -r "$dev/vendor" ] || continue
+    PCI_CLASS=$(cat "$dev/class" 2>/dev/null || true)
+    case "$PCI_CLASS" in
+        0x0300*|0x0302*|0x0380*)
+            PCI_VENDOR=$(cat "$dev/vendor" 2>/dev/null || true)
+            case "$PCI_VENDOR" in
+                0x10de) TIENE_NVIDIA=true ;;
+                0x1002) TIENE_AMD_GPU=true ;;
+                0x8086) TIENE_INTEL_GPU=true ;;
+            esac
+            ;;
+    esac
+done
+
+if [ "$TIENE_NVIDIA" = true ] && [ "$TIENE_INTEL_GPU" = true ]; then
+    PERFIL_GPU="intel-nvidia"
+elif [ "$TIENE_NVIDIA" = true ] && [ "$TIENE_AMD_GPU" = true ]; then
+    PERFIL_GPU="amd-nvidia"
+elif [ "$TIENE_NVIDIA" = true ]; then
+    PERFIL_GPU="nvidia"
+elif [ "$TIENE_AMD_GPU" = true ]; then
+    PERFIL_GPU="amd"
+elif [ "$TIENE_INTEL_GPU" = true ]; then
+    PERFIL_GPU="intel"
+else
+    PERFIL_GPU="generica"
+fi
+
+# 3. Tipo de equipo (Portátil vs Sobremesa)
+for bat in /sys/class/power_supply/BAT*; do
+    if [ -d "$bat" ]; then
+        ES_PORTATIL=true
+        break
+    fi
+done
+
+if [ "$ES_PORTATIL" = false ] && [ -r /sys/class/dmi/id/chassis_type ]; then
+    CHASSIS_TYPE=$(cat /sys/class/dmi/id/chassis_type 2>/dev/null || true)
+    case "$CHASSIS_TYPE" in
+        8|9|10|14|31|32) ES_PORTATIL=true ;;
+    esac
+fi
+
+describir_gpu() {
+    case "$1" in
+        nvidia)       echo "Solo NVIDIA" ;;
+        amd)          echo "Solo AMD Radeon" ;;
+        intel)        echo "Solo Intel" ;;
+        intel-nvidia) echo "Híbrida (Intel + NVIDIA)" ;;
+        amd-nvidia)   echo "Híbrida (AMD + NVIDIA)" ;;
+        generica)     echo "Genérica / Máquina Virtual (Mesa)" ;;
+    esac
+}
+
+configurar_paquetes_graficos() {
+    case "$PERFIL_GPU" in
+        nvidia)
+            INSTALAR_NVIDIA=true
+            PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils vulkan-loader vulkan-loader.i686"
+            ;;
+        amd)
+            INSTALAR_NVIDIA=false
+            PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools libva-utils"
+            ;;
+        intel)
+            INSTALAR_NVIDIA=false
+            PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 intel-media-driver vulkan-loader vulkan-loader.i686 vulkan-tools libva-utils"
+            ;;
+        intel-nvidia)
+            INSTALAR_NVIDIA=true
+            PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils mesa-dri-drivers mesa-dri-drivers.i686 mesa-vulkan-drivers mesa-vulkan-drivers.i686 intel-media-driver vulkan-loader vulkan-loader.i686 switcheroo-control"
+            ;;
+        amd-nvidia)
+            INSTALAR_NVIDIA=true
+            PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils mesa-dri-drivers mesa-dri-drivers.i686 mesa-vulkan-drivers mesa-vulkan-drivers.i686 vulkan-loader vulkan-loader.i686 switcheroo-control"
+            ;;
+        generica)
+            INSTALAR_NVIDIA=false
+            PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools"
+            ;;
+    esac
+}
+
+menu_manual() {
+    echo -e "\n${AMARILLO}--- Configuración manual de hardware ---${NC}"
+
+    echo -e "\n${AMARILLO}1) Selecciona el procesador:${NC}"
+    echo "  1) AMD"
+    echo "  2) Intel"
+    read -r -p "-> Procesador [1/2]: " op_cpu
+    case "$op_cpu" in
+        1) PERFIL_CPU="amd" ;;
+        2) PERFIL_CPU="intel" ;;
+        *)
+            echo -e "${AMARILLO}Opción de procesador no válida. Saliendo.${NC}"
+            exit 1
+            ;;
+    esac
+
+    echo -e "\n${AMARILLO}2) Selecciona la configuración gráfica:${NC}"
+    echo "  1) Solo NVIDIA"
+    echo "  2) Solo AMD Radeon"
+    echo "  3) Solo Intel (integrada / Arc)"
+    echo "  4) Híbrida: Intel + NVIDIA"
+    echo "  5) Híbrida: AMD + NVIDIA"
+    echo "  6) Genérica / Máquina Virtual (Mesa)"
+    read -r -p "-> Gráfica [1-6]: " op_gpu
+    case "$op_gpu" in
+        1) PERFIL_GPU="nvidia" ;;
+        2) PERFIL_GPU="amd" ;;
+        3) PERFIL_GPU="intel" ;;
+        4) PERFIL_GPU="intel-nvidia" ;;
+        5) PERFIL_GPU="amd-nvidia" ;;
+        6) PERFIL_GPU="generica" ;;
+        *)
+            echo -e "${AMARILLO}Opción gráfica no válida. Saliendo.${NC}"
+            exit 1
+            ;;
+    esac
+
+    echo -e "\n${AMARILLO}3) Selecciona el tipo de equipo:${NC}"
+    echo "  1) Sobremesa"
+    echo "  2) Portátil (genérico)"
+    read -r -p "-> Tipo de equipo [1/2]: " op_tipo
+    case "$op_tipo" in
+        1) ES_PORTATIL=false ;;
+        2) ES_PORTATIL=true ;;
+        *)
+            echo -e "${AMARILLO}Opción de equipo no válida. Saliendo.${NC}"
+            exit 1
+            ;;
+    esac
+}
+
 clear
 echo -e "${AZUL}=====================================================${NC}"
 echo -e "    LOADOUT PERSONALIZADO: FEDORA + GAMING + DOTFILES  "
@@ -43,57 +202,61 @@ echo -e "${AZUL}=====================================================${NC}"
 echo -e "Usuario detectado: ${VERDE}$TARGET_USER${NC} ($USER_HOME)"
 
 # ============================================================
-# MENÚ DE PERFIL DE HARDWARE
+# MENÚ PRINCIPAL: AUTODETECCIÓN O SELECCIÓN MANUAL SEPARADA
 # ============================================================
-echo -e "\n${AMARILLO}Selecciona el perfil de hardware:${NC}"
-echo "  1) NVIDIA (RTX 3070 Ti) + AMD Ryzen 5900X  [sobremesa]"
-echo "  2) Todo AMD (GPU Radeon + CPU Ryzen)"
-echo "  3) Portátil ASUS TUF (Intel + NVIDIA Optimus)"
-read -p "-> Opción [1/2/3]: " hw_profile
+TIPO_EQUIPO_TEXTO="Sobremesa"
+[ "$ES_PORTATIL" = true ] && TIPO_EQUIPO_TEXTO="Portátil"
 
-ES_PORTATIL_ASUS=false
+echo -e "\n${AZUL}Hardware detectado automáticamente:${NC}"
+echo -e "  • Procesador : ${VERDE}${CPU_MODELO}${NC} [${PERFIL_CPU}]"
+echo -e "  • Gráfica    : ${VERDE}$(describir_gpu "$PERFIL_GPU")${NC}"
+echo -e "  • Equipo     : ${VERDE}${TIPO_EQUIPO_TEXTO}${NC}"
 
-case "$hw_profile" in
-    1)
-        INSTALAR_NVIDIA=true
-        PERFIL_CPU="amd"
-        PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils vulkan-loader vulkan-loader.i686"
-        echo -e "${VERDE}Perfil seleccionado: NVIDIA + Ryzen 5900X${NC}"
-        ;;
-    2)
-        INSTALAR_NVIDIA=false
-        PERFIL_CPU="amd"
-        PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools"
-        echo -e "${VERDE}Perfil seleccionado: Todo AMD${NC}"
-        ;;
-    3)
-        INSTALAR_NVIDIA=true
-        PERFIL_CPU="intel"
-        ES_PORTATIL_ASUS=true
-        PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils mesa-dri-drivers mesa-dri-drivers.i686 mesa-vulkan-drivers mesa-vulkan-drivers.i686 intel-media-driver vulkan-loader vulkan-loader.i686 switcheroo-control"
-        echo -e "${VERDE}Perfil seleccionado: Portátil ASUS TUF (Intel + NVIDIA Optimus)${NC}"
-        ;;
-    *)
-        echo -e "${AMARILLO}Opción no válida. Saliendo.${NC}"
-        exit 1
-        ;;
-esac
+if [ "$PERFIL_CPU" = "desconocido" ]; then
+    echo -e "\n${AMARILLO}No se pudo identificar automáticamente la marca del procesador.${NC}"
+    menu_manual
+else
+    echo -e "\n${AMARILLO}¿Qué deseas hacer?${NC}"
+    echo "  1) Usar esta configuración detectada (Recomendado)"
+    echo "  2) Configurar manualmente (Procesador / Gráfica / Tipo de equipo)"
+    read -r -p "-> Opción [1/2] (Enter = 1): " op_modo
+    op_modo="${op_modo:-1}"
+    case "$op_modo" in
+        1) ;;
+        2) menu_manual ;;
+        *)
+            echo -e "${AMARILLO}Opción no válida. Saliendo.${NC}"
+            exit 1
+            ;;
+    esac
+fi
+
+configurar_paquetes_graficos
 
 # ============================================================
 # OPCIÓN ADICIONAL: IMPRESORAS Y ESCÁNERES
 # ============================================================
 echo -e "\n${AMARILLO}¿Deseas instalar soporte completo para impresoras y escáneres?${NC}"
-read -p "-> Instalar impresoras y escáneres [s/N]: " resp_impresoras
+read -r -p "-> Instalar impresoras y escáneres [s/N]: " resp_impresoras
 case "${resp_impresoras,,}" in
     s|si|sí|y|yes)
         INSTALAR_IMPRESORAS=true
-        echo -e "${VERDE}Se instalará soporte completo para impresoras y escáneres.${NC}"
         ;;
     *)
         INSTALAR_IMPRESORAS=false
-        echo -e "${AZUL}Se omitirá la instalación de impresoras y escáneres.${NC}"
         ;;
 esac
+
+TIPO_EQUIPO_TEXTO="Sobremesa"
+[ "$ES_PORTATIL" = true ] && TIPO_EQUIPO_TEXTO="Portátil"
+IMPRESORAS_TEXTO="No"
+[ "$INSTALAR_IMPRESORAS" = true ] && IMPRESORAS_TEXTO="Sí"
+
+echo -e "\n${AZUL}Resumen de instalación seleccionado:${NC}"
+echo -e "  • Procesador          : ${VERDE}${PERFIL_CPU^^}${NC}"
+echo -e "  • Gráfica             : ${VERDE}$(describir_gpu "$PERFIL_GPU")${NC}"
+echo -e "  • Tipo de equipo      : ${VERDE}${TIPO_EQUIPO_TEXTO}${NC}"
+echo -e "  • Impresoras/Escáner  : ${VERDE}${IMPRESORAS_TEXTO}${NC}"
 
 # --- PROCESAMIENTO E INSTALACIÓN ---
 echo -e "\n${AZUL}=====================================================${NC}"
@@ -120,11 +283,6 @@ dnf copr enable bieszczaders/kernel-cachyos -y
 dnf copr enable bieszczaders/kernel-cachyos-addons -y
 #dnf install --nogpgcheck --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' terra-release terra-gpg-keys -y
 dnf copr enable lemmy/favorites -y
-
-if [ "$ES_PORTATIL_ASUS" = true ]; then
-    echo -e "${AZUL}Habilitando repositorio ASUS Linux...${NC}"
-    dnf copr enable lukenukem/asus-linux -y
-fi
 
 dnf makecache --refresh
 
@@ -308,7 +466,7 @@ __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
 EOF
 
 # En portátil no desactivamos powersave de Wi-Fi para ahorrar batería
-if [ "$ES_PORTATIL_ASUS" = false ]; then
+if [ "$ES_PORTATIL" = false ]; then
     mkdir -p /etc/NetworkManager/conf.d
     cat << 'EOF' > /etc/NetworkManager/conf.d/99-wifi-powersave.conf
 [connection]
@@ -346,7 +504,7 @@ if ! grep -q "^exclude=kernel " /etc/dnf/dnf.conf; then
     echo "exclude=kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra kernel-devel" >> /etc/dnf/dnf.conf
 fi
 
-# Firmwares completos Wi-Fi / Bluetooth y de sistema (común a las 3 opciones)
+# Firmwares completos Wi-Fi / Bluetooth y de sistema (común a todos los perfiles)
 echo " -> Instalando firmwares Wi-Fi, Bluetooth y de sistema..."
 dnf5 install -y --skip-unavailable \
     linux-firmware \
@@ -354,24 +512,21 @@ dnf5 install -y --skip-unavailable \
     atheros-firmware mt7xxx-firmware realtek-firmware brcmfmac-firmware \
     libertas-firmware nxpwireless-firmware
 
-# Configuración específica de CPU y energía
-if [ "$PERFIL_CPU" = "amd" ]; then
-    echo " -> Instalando tuned en modo latency-performance para AMD..."
-    dnf install -y tuned tuned-ppd
-    systemctl enable --now tuned tuned-ppd
-    tuned-adm profile latency-performance || true
-elif [ "$PERFIL_CPU" = "intel" ]; then
-    echo " -> Instalando thermald y tuned en modo equilibrado para Intel..."
-    dnf install -y thermald tuned tuned-ppd
-    systemctl enable --now thermald tuned tuned-ppd
-    tuned-adm profile balanced || true
+# Configuración específica de CPU y perfil energético (genérico para sobremesa/portátil)
+dnf install -y tuned tuned-ppd
+if [ "$PERFIL_CPU" = "intel" ]; then
+    echo " -> Instalando thermald para procesador Intel..."
+    dnf install -y thermald
+    systemctl enable --now thermald || true
 fi
 
-if [ "$ES_PORTATIL_ASUS" = true ]; then
-    echo " -> Instalando herramientas de control ASUS (asusctl y supergfxctl)..."
-    dnf install -y asusctl supergfxctl
-    systemctl enable --now supergfxd.service || true
-    systemctl enable switcheroo-control.service || true
+systemctl enable --now tuned tuned-ppd
+if [ "$ES_PORTATIL" = true ]; then
+    echo " -> Aplicando perfil energético balanced (portátil)..."
+    tuned-adm profile balanced || true
+else
+    echo " -> Aplicando perfil energético latency-performance (sobremesa)..."
+    tuned-adm profile latency-performance || true
 fi
 
 # Paso 6: Aplicaciones de Gaming, Drivers Gráficos y (opcional) Impresoras/Escáneres
@@ -488,8 +643,12 @@ if __name__ == "__main__":
 EOF
 chmod 755 /usr/bin/game-perf
 
-echo " -> Instalando drivers gráficos del perfil seleccionado..."
+echo " -> Instalando drivers gráficos ($(describir_gpu "$PERFIL_GPU"))..."
 dnf install -y $PAQUETES_GRAFICOS
+
+if rpm -q switcheroo-control &>/dev/null; then
+    systemctl enable switcheroo-control.service || true
+fi
 
 if [ "$INSTALAR_IMPRESORAS" = true ]; then
     echo " -> Instalando soporte completo para impresoras y escáneres (CUPS + SANE + drivers)..."
@@ -732,7 +891,7 @@ EOF
     KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
     akmods --force --kernels "$KERNEL_CACHY" || true
 else
-    echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
+    echo " -> Sin GPU NVIDIA: no se instalan drivers propietarios."
 fi
 
 echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
