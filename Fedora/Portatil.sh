@@ -92,7 +92,7 @@ dnf upgrade --refresh -y
 # Paso 2: Configuración de Repositorios
 echo -e "\n${VERDE}[2/10] Configurando repositorios adicionales...${NC}"
 dnf install -y flatpak
-flatpak remote-add --if-not-exists flathub https://flathub.org
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 echo -e "${AZUL}Habilitando RPM Fusion...${NC}"
 dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
