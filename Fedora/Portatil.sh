@@ -78,6 +78,23 @@ case "$hw_profile" in
         exit 1
         ;;
 esac
+
+# ============================================================
+# OPCIÓN ADICIONAL: IMPRESORAS Y ESCÁNERES
+# ============================================================
+echo -e "\n${AMARILLO}¿Deseas instalar soporte completo para impresoras y escáneres?${NC}"
+read -p "-> Instalar impresoras y escáneres [s/N]: " resp_impresoras
+case "${resp_impresoras,,}" in
+    s|si|sí|y|yes)
+        INSTALAR_IMPRESORAS=true
+        echo -e "${VERDE}Se instalará soporte completo para impresoras y escáneres.${NC}"
+        ;;
+    *)
+        INSTALAR_IMPRESORAS=false
+        echo -e "${AZUL}Se omitirá la instalación de impresoras y escáneres.${NC}"
+        ;;
+esac
+
 # --- PROCESAMIENTO E INSTALACIÓN ---
 echo -e "\n${AZUL}=====================================================${NC}"
 echo -e "              INICIANDO INSTALACIÓN                  "
@@ -111,11 +128,13 @@ fi
 
 dnf makecache --refresh
 
-# Paso 3: Aplicaciones base + pila mínima de escritorio Wayland
-echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, audio, portales y herramientas...${NC}"
+# Paso 3: Aplicaciones base + pila mínima de escritorio Wayland y soporte Wi-Fi
+echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, Wi-Fi, audio, portales y herramientas...${NC}"
 dnf5 install -y \
     kineticwe kineticwe-greeter \
     qt5ct qt6ct \
+    NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
+    bluez pciutils usbutils \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter luciole-git 7zip git tar curl \
     xdg-user-dirs policycoreutils-python-utils
 
@@ -228,8 +247,9 @@ else
     exit 1
 fi
 rm -rf "$DIR_TMP_KINETIC"
+
 # Paso 5: Kernel CachyOS y optimizaciones
-echo -e "\n${VERDE}[5/10] Instalando Kernel de CachyOS y optimizaciones...${NC}"
+echo -e "\n${VERDE}[5/10] Instalando Kernel de CachyOS, firmwares inalámbricos y optimizaciones...${NC}"
 if rpm -q zram-generator-defaults &>/dev/null; then
     dnf swap zram-generator-defaults cachyos-settings -y
 else
@@ -320,20 +340,29 @@ sysctl --system >/dev/null
 systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
 systemctl disable iscsi-onboot.service iscsi-starter.service 2>/dev/null || true
 systemctl enable NetworkManager.service bluetooth.service 2>/dev/null || true
+rfkill unblock wifi 2>/dev/null || true
 
 if ! grep -q "^exclude=kernel " /etc/dnf/dnf.conf; then
     echo "exclude=kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra kernel-devel" >> /etc/dnf/dnf.conf
 fi
 
+# Firmwares completos Wi-Fi / Bluetooth y de sistema (común a las 3 opciones)
+echo " -> Instalando firmwares Wi-Fi, Bluetooth y de sistema..."
+dnf5 install -y --skip-unavailable \
+    linux-firmware \
+    iwlwifi-mvm-firmware iwlwifi-dvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware \
+    atheros-firmware mt7xxx-firmware realtek-firmware brcmfmac-firmware \
+    libertas-firmware nxpwireless-firmware
+
 # Configuración específica de CPU y energía
 if [ "$PERFIL_CPU" = "amd" ]; then
-    echo " -> Instalando firmware AMD y tuned en modo latency-performance..."
-    dnf install -y linux-firmware tuned tuned-ppd
+    echo " -> Instalando tuned en modo latency-performance para AMD..."
+    dnf install -y tuned tuned-ppd
     systemctl enable --now tuned tuned-ppd
     tuned-adm profile latency-performance || true
 elif [ "$PERFIL_CPU" = "intel" ]; then
-    echo " -> Instalando firmware Intel, thermald y tuned en modo equilibrado..."
-    dnf install -y linux-firmware thermald tuned tuned-ppd
+    echo " -> Instalando thermald y tuned en modo equilibrado para Intel..."
+    dnf install -y thermald tuned tuned-ppd
     systemctl enable --now thermald tuned tuned-ppd
     tuned-adm profile balanced || true
 fi
@@ -344,7 +373,8 @@ if [ "$ES_PORTATIL_ASUS" = true ]; then
     systemctl enable --now supergfxd.service || true
     systemctl enable switcheroo-control.service || true
 fi
-# Paso 6: Aplicaciones de Gaming
+
+# Paso 6: Aplicaciones de Gaming, Drivers Gráficos y (opcional) Impresoras/Escáneres
 echo -e "\n${VERDE}[6/10] Instalando aplicaciones de juegos...${NC}"
 dnf install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 dnf swap ffmpeg-free ffmpeg --allowerasing -y
@@ -460,6 +490,34 @@ chmod 755 /usr/bin/game-perf
 
 echo " -> Instalando drivers gráficos del perfil seleccionado..."
 dnf install -y $PAQUETES_GRAFICOS
+
+if [ "$INSTALAR_IMPRESORAS" = true ]; then
+    echo " -> Instalando soporte completo para impresoras y escáneres (CUPS + SANE + drivers)..."
+    dnf5 install -y --skip-unavailable \
+        cups cups-filters cups-browsed ipp-usb avahi nss-mdns \
+        system-config-printer bluez-cups cups-pdf \
+        gutenprint gutenprint-cups \
+        hplip hplip-gui \
+        epson-inkjet-printer-escpr epson-inkjet-printer-escpr2 \
+        printer-driver-brlaser splix \
+        foomatic foomatic-db foomatic-db-ppds ghostscript-cups poppler-utils \
+        sane-backends sane-backends-drivers-scanners sane-airscan simple-scan
+
+    systemctl enable --now cups.service avahi-daemon.service 2>/dev/null || true
+
+    usermod -aG lp "$TARGET_USER" 2>/dev/null || true
+    getent group lpadmin >/dev/null && usermod -aG lpadmin "$TARGET_USER" 2>/dev/null || true
+    getent group scanner >/dev/null && usermod -aG scanner "$TARGET_USER" 2>/dev/null || true
+
+    if command -v firewall-cmd &>/dev/null; then
+        if systemctl is-active --quiet firewalld; then
+            firewall-cmd --permanent --add-service=mdns --add-service=ipp --add-service=ipp-client 2>/dev/null || true
+            firewall-cmd --reload 2>/dev/null || true
+        elif command -v firewall-offline-cmd &>/dev/null; then
+            firewall-offline-cmd --add-service=mdns --add-service=ipp --add-service=ipp-client 2>/dev/null || true
+        fi
+    fi
+fi
 
 # Paso 7: Activos estéticos, rutas por usuario y Greeter gráfico
 echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
@@ -581,6 +639,7 @@ for cfg in \
     fi
 done
 chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
+
 # Paso 8: Greeter, Drivers NVIDIA, Flatpak e Initramfs
 echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
