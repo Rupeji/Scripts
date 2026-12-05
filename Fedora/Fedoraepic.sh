@@ -46,9 +46,12 @@ echo -e "Usuario detectado: ${VERDE}$TARGET_USER${NC} ($USER_HOME)"
 # MENÚ DE PERFIL DE HARDWARE
 # ============================================================
 echo -e "\n${AMARILLO}Selecciona el perfil de hardware:${NC}"
-echo "  1) NVIDIA (RTX 3070 Ti) + AMD Ryzen 5900X  [tu equipo actual]"
+echo "  1) NVIDIA (RTX 3070 Ti) + AMD Ryzen 5900X  [sobremesa]"
 echo "  2) Todo AMD (GPU Radeon + CPU Ryzen)"
-read -p "-> Opción [1/2]: " hw_profile
+echo "  3) Portátil ASUS TUF (Intel + NVIDIA Optimus)"
+read -p "-> Opción [1/2/3]: " hw_profile
+
+ES_PORTATIL_ASUS=false
 
 case "$hw_profile" in
     1)
@@ -63,9 +66,32 @@ case "$hw_profile" in
         PAQUETES_GRAFICOS="mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-dri-drivers mesa-dri-drivers.i686 vulkan-loader vulkan-loader.i686 vulkan-tools"
         echo -e "${VERDE}Perfil seleccionado: Todo AMD${NC}"
         ;;
+    3)
+        INSTALAR_NVIDIA=true
+        PERFIL_CPU="intel"
+        ES_PORTATIL_ASUS=true
+        PAQUETES_GRAFICOS="akmod-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver libva-utils mesa-dri-drivers mesa-dri-drivers.i686 mesa-vulkan-drivers mesa-vulkan-drivers.i686 intel-media-driver vulkan-loader vulkan-loader.i686 switcheroo-control"
+        echo -e "${VERDE}Perfil seleccionado: Portátil ASUS TUF (Intel + NVIDIA Optimus)${NC}"
+        ;;
     *)
         echo -e "${AMARILLO}Opción no válida. Saliendo.${NC}"
         exit 1
+        ;;
+esac
+
+# ============================================================
+# OPCIÓN ADICIONAL: IMPRESORAS Y ESCÁNERES
+# ============================================================
+echo -e "\n${AMARILLO}¿Deseas instalar soporte completo para impresoras y escáneres?${NC}"
+read -p "-> Instalar impresoras y escáneres [s/N]: " resp_impresoras
+case "${resp_impresoras,,}" in
+    s|si|sí|y|yes)
+        INSTALAR_IMPRESORAS=true
+        echo -e "${VERDE}Se instalará soporte completo para impresoras y escáneres.${NC}"
+        ;;
+    *)
+        INSTALAR_IMPRESORAS=false
+        echo -e "${AZUL}Se omitirá la instalación de impresoras y escáneres.${NC}"
         ;;
 esac
 
@@ -94,19 +120,26 @@ dnf copr enable bieszczaders/kernel-cachyos -y
 dnf copr enable bieszczaders/kernel-cachyos-addons -y
 #dnf install --nogpgcheck --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' terra-release terra-gpg-keys -y
 dnf copr enable lemmy/favorites -y
+
+if [ "$ES_PORTATIL_ASUS" = true ]; then
+    echo -e "${AZUL}Habilitando repositorio ASUS Linux...${NC}"
+    dnf copr enable lukenukem/asus-linux -y
+fi
+
 dnf makecache --refresh
 
-# Paso 3: Aplicaciones base + pila mínima de escritorio Wayland (para Fedora Minimal)
-echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, audio, portales y herramientas...${NC}"
+# Paso 3: Aplicaciones base + pila mínima de escritorio Wayland y soporte Wi-Fi
+echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, Wi-Fi, audio, portales y herramientas...${NC}"
 dnf5 install -y \
     kineticwe kineticwe-greeter \
     qt5ct qt6ct \
+    NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
+    bluez pciutils usbutils \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter luciole-git 7zip git tar curl \
     xdg-user-dirs policycoreutils-python-utils
 
 dnf remove alacritty -y || true
 
-# Generar carpetas XDG estándar del usuario ahora (Imágenes / Pictures según idioma)
 runuser -u "$TARGET_USER" -- xdg-user-dirs-update 2>/dev/null || true
 USER_PICTURES=$(runuser -u "$TARGET_USER" -- xdg-user-dir PICTURES 2>/dev/null || true)
 if [ -z "$USER_PICTURES" ] || [ "$USER_PICTURES" = "$USER_HOME" ]; then
@@ -216,16 +249,13 @@ fi
 rm -rf "$DIR_TMP_KINETIC"
 
 # Paso 5: Kernel CachyOS y optimizaciones
-echo -e "\n${VERDE}[5/10] Instalando Kernel de CachyOS y optimizaciones...${NC}"
-# [FIX] Resolver conflicto de ZRAM si zram-generator-defaults viene instalado en el minimal
+echo -e "\n${VERDE}[5/10] Instalando Kernel de CachyOS, firmwares inalámbricos y optimizaciones...${NC}"
 if rpm -q zram-generator-defaults &>/dev/null; then
     dnf swap zram-generator-defaults cachyos-settings -y
 else
     dnf install -y cachyos-settings
 fi
-dnf install -y kernel-cachyos
-dnf install -y scx-scheds scx-tools
-dnf install -y ananicy-cpp cachyos-ananicy-rules
+dnf install -y --exclude=scx-tools kernel-cachyos scx-scheds ananicy-cpp cachyos-ananicy-rules
 setsebool -P domain_kernel_load_modules on
 
 if [ "$INSTALAR_NVIDIA" = true ]; then
@@ -251,7 +281,7 @@ zram-size = min(ram, 16384)
 compression-algorithm = zstd
 EOF
 
-echo " -> Aplicando parámetros de memoria, red BBR, discos NVMe, shaders y game-perf..."
+echo " -> Aplicando parámetros de memoria, red BBR, discos NVMe y shaders..."
 cat << 'EOF' > /etc/sysctl.d/99-gaming-kinetic.conf
 vm.max_map_count = 2147483642
 vm.swappiness = 100
@@ -277,11 +307,14 @@ __GL_SHADER_DISK_CACHE_SIZE=10737418240
 __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
 EOF
 
-mkdir -p /etc/NetworkManager/conf.d
-cat << 'EOF' > /etc/NetworkManager/conf.d/99-wifi-powersave.conf
+# En portátil no desactivamos powersave de Wi-Fi para ahorrar batería
+if [ "$ES_PORTATIL_ASUS" = false ]; then
+    mkdir -p /etc/NetworkManager/conf.d
+    cat << 'EOF' > /etc/NetworkManager/conf.d/99-wifi-powersave.conf
 [connection]
 wifi.powersave = 2
 EOF
+fi
 
 echo " -> Configurando THP en modo madvise..."
 cat << 'EOF' > /etc/systemd/system/thp-tweaks.service
@@ -305,25 +338,43 @@ systemctl enable thp-tweaks.service
 sysctl --system >/dev/null
 
 systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
-# Deshabilitar iSCSI (se mantiene avahi activo para Bambu Studio en red local)
-echo " -> Deshabilitando servicios innecesarios (iSCSI)..."
 systemctl disable iscsi-onboot.service iscsi-starter.service 2>/dev/null || true
-
-# Habilitar red, Bluetooth y audio de usuario
 systemctl enable NetworkManager.service bluetooth.service 2>/dev/null || true
+rfkill unblock wifi 2>/dev/null || true
 
 if ! grep -q "^exclude=kernel " /etc/dnf/dnf.conf; then
     echo "exclude=kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra kernel-devel" >> /etc/dnf/dnf.conf
 fi
 
+# Firmwares completos Wi-Fi / Bluetooth y de sistema (común a las 3 opciones)
+echo " -> Instalando firmwares Wi-Fi, Bluetooth y de sistema..."
+dnf5 install -y --skip-unavailable \
+    linux-firmware \
+    iwlwifi-mvm-firmware iwlwifi-dvm-firmware iwlwifi-mld-firmware iwlbluetooth-firmware \
+    atheros-firmware mt7xxx-firmware realtek-firmware brcmfmac-firmware \
+    libertas-firmware nxpwireless-firmware
+
+# Configuración específica de CPU y energía
 if [ "$PERFIL_CPU" = "amd" ]; then
-    echo " -> Instalando microcódigo AMD y tuned..."
-    dnf install -y linux-firmware tuned tuned-ppd
+    echo " -> Instalando tuned en modo latency-performance para AMD..."
+    dnf install -y tuned tuned-ppd
     systemctl enable --now tuned tuned-ppd
     tuned-adm profile latency-performance || true
+elif [ "$PERFIL_CPU" = "intel" ]; then
+    echo " -> Instalando thermald y tuned en modo equilibrado para Intel..."
+    dnf install -y thermald tuned tuned-ppd
+    systemctl enable --now thermald tuned tuned-ppd
+    tuned-adm profile balanced || true
 fi
 
-# Paso 6: Aplicaciones de Gaming
+if [ "$ES_PORTATIL_ASUS" = true ]; then
+    echo " -> Instalando herramientas de control ASUS (asusctl y supergfxctl)..."
+    dnf install -y asusctl supergfxctl
+    systemctl enable --now supergfxd.service || true
+    systemctl enable switcheroo-control.service || true
+fi
+
+# Paso 6: Aplicaciones de Gaming, Drivers Gráficos y (opcional) Impresoras/Escáneres
 echo -e "\n${VERDE}[6/10] Instalando aplicaciones de juegos...${NC}"
 dnf install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 dnf swap ffmpeg-free ffmpeg --allowerasing -y
@@ -440,6 +491,34 @@ chmod 755 /usr/bin/game-perf
 echo " -> Instalando drivers gráficos del perfil seleccionado..."
 dnf install -y $PAQUETES_GRAFICOS
 
+if [ "$INSTALAR_IMPRESORAS" = true ]; then
+    echo " -> Instalando soporte completo para impresoras y escáneres (CUPS + SANE + drivers)..."
+    dnf5 install -y --skip-unavailable \
+        cups cups-filters cups-browsed ipp-usb avahi nss-mdns \
+        system-config-printer bluez-cups cups-pdf \
+        gutenprint gutenprint-cups \
+        hplip hplip-gui \
+        epson-inkjet-printer-escpr epson-inkjet-printer-escpr2 \
+        printer-driver-brlaser splix \
+        foomatic foomatic-db foomatic-db-ppds ghostscript-cups poppler-utils \
+        sane-backends sane-backends-drivers-scanners sane-airscan simple-scan
+
+    systemctl enable --now cups.service avahi-daemon.service 2>/dev/null || true
+
+    usermod -aG lp "$TARGET_USER" 2>/dev/null || true
+    getent group lpadmin >/dev/null && usermod -aG lpadmin "$TARGET_USER" 2>/dev/null || true
+    getent group scanner >/dev/null && usermod -aG scanner "$TARGET_USER" 2>/dev/null || true
+
+    if command -v firewall-cmd &>/dev/null; then
+        if systemctl is-active --quiet firewalld; then
+            firewall-cmd --permanent --add-service=mdns --add-service=ipp --add-service=ipp-client 2>/dev/null || true
+            firewall-cmd --reload 2>/dev/null || true
+        elif command -v firewall-offline-cmd &>/dev/null; then
+            firewall-offline-cmd --add-service=mdns --add-service=ipp --add-service=ipp-client 2>/dev/null || true
+        fi
+    fi
+fi
+
 # Paso 7: Activos estéticos, rutas por usuario y Greeter gráfico
 echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
 DIR_TMP_WALLS="/tmp/git_iconswalls_backup"
@@ -473,7 +552,6 @@ else
 fi
 rm -rf "$DIR_TMP_KINETIC" "$DIR_TMP_WALLS"
 
-# Asociar carpetas (inode/directory) a Luciole por defecto en todo el sistema
 mkdir -p /etc/xdg
 cat << 'EOF' > /etc/xdg/mimeapps.list
 [Default Applications]
@@ -481,9 +559,7 @@ inode/directory=dev.noctalia.luciole.desktop
 EOF
 chmod 644 /etc/xdg/mimeapps.list
 
-# Adaptar rutas de dotfiles (/home/inhumano -> usuario actual y futuros usuarios)
 echo " -> Configurando adaptación automática de rutas por usuario..."
-
 cat << 'EOF' > /usr/libexec/kinetic-user-init
 #!/usr/bin/env bash
 set -euo pipefail
@@ -545,7 +621,6 @@ EOF
 ln -sf /usr/lib/systemd/user/kinetic-user-init.service \
        /etc/systemd/user/default.target.wants/kinetic-user-init.service
 
-# Aplicar también de inmediato para el usuario actual y restaurar permisos
 for cfg in \
     "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml" \
     "$USER_HOME/.config/noctalia/noctalia-config.toml" \
@@ -565,19 +640,15 @@ for cfg in \
 done
 chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
 
-# ==============================================================================
-# PASO 8: GREETER, DRIVERS NVIDIA, FLATPAK E INITRAMFS
-# ==============================================================================
+# Paso 8: Greeter, Drivers NVIDIA, Flatpak e Initramfs
 echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, drivers, Bambu Studio e initramfs...${NC}"
 
-# 1. Plantilla inicial del esquema del greeter
 mkdir -p /usr/share/kineticos
 cat << 'EOF' > /usr/share/kineticos/greeter.toml
 [appearance]
 scheme = "Noctalia"
 EOF
 
-# 2. Configurar directorios, permisos, semilla de greeter.toml y bloqueo de portales
 cat << 'EOF' > /usr/lib/tmpfiles.d/kinetic-greeter.conf
 d /var/lib/greetd 0755 greetd greetd -
 d /var/lib/greetd/.config 0755 greetd greetd -
@@ -591,7 +662,6 @@ EOF
 
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/kinetic-greeter.conf
 
-# 3. Configurar /etc/greetd/config.toml
 mkdir -p /etc/greetd
 cat << 'EOF' > /etc/greetd/config.toml
 [terminal]
@@ -602,18 +672,13 @@ command = "/usr/bin/noctalia-greeter-session -- --session KineticWE"
 user = "greetd"
 EOF
 
-# 4. Contexto SELinux
 semanage fcontext -a -t xdm_var_lib_t '/var/lib/noctalia-greeter(/.*)?' 2>/dev/null || true
 restorecon -Rv /var/lib/noctalia-greeter 2>/dev/null || true
 
-# 5. Activar entorno gráfico y greetd
 systemctl disable sddm.service gdm.service 2>/dev/null || true
 systemctl set-default graphical.target
 systemctl enable greetd.service
 
-
-
-# 7. Compilar módulo NVIDIA y aplicar perfil Wayland (solo perfil 1)
 if [ "$INSTALAR_NVIDIA" = true ]; then
     echo " -> Aplicando perfil NVIDIA Wayland para KineticWE y Noctalia..."
     mkdir -p /etc/nvidia/nvidia-application-profiles-rc.d
@@ -670,12 +735,10 @@ else
     echo " -> Perfil AMD / VM: no se instalan drivers propietarios."
 fi
 
-# 8. Bambu Studio y sincronización Flatpak
 echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
 flatpak install -y flathub com.bambulab.BambuStudio
 flatpak update -y
 
-# 9. Regenerar initramfs para CachyOS y ajustar GRUB
 echo " -> Regenerando initramfs en modo hostonly para CachyOS..."
 KERNEL_CACHY=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
 dracut --force --hostonly --kver "$KERNEL_CACHY"
@@ -684,17 +747,11 @@ echo " -> Reduciendo GRUB_TIMEOUT a 2 segundos..."
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
 grub2-mkconfig -o /boot/grub2/grub.cfg
 
-# 10. Argumentos de kernel (sin Plymouth y sin penalización split_lock en juegos)
 grubby --update-kernel=ALL --args="plymouth.enable=0 split_lock_detect=off" || true
-
-# ============================================================
-# NUEVOS PASOS DE AUTOMATIZACIÓN Y MANTENIMIENTO
-# ============================================================
 
 # Paso 9: Automatización y Red de Seguridad
 echo -e "\n${VERDE}[9/10] Configurando automatizaciones de mantenimiento...${NC}"
 
-# Snapper para snapshots automáticos (solo si la raíz está formateada en BTRFS)
 if [ "$(stat -f -c %T /)" = "btrfs" ]; then
     echo " -> Configurando Snapper para snapshots de BTRFS..."
     dnf install -y snapper python3-dnf-plugin-snapper
@@ -705,7 +762,6 @@ else
     echo " -> Raíz no es BTRFS (es $(stat -f -c %T /)). Omitiendo Snapper..."
 fi
 
-# Script de mantenimiento manual y automático
 echo " -> Creando script de mantenimiento en /usr/local/sbin/mantenimiento..."
 mkdir -p /usr/local/sbin /usr/local/bin
 
@@ -720,7 +776,6 @@ fi
 
 set -e
 
-# Detectar sistema operativo (fedora o arch)
 source /etc/os-release
 
 echo "=== Iniciando mantenimiento del sistema ($NAME) ==="
@@ -738,7 +793,6 @@ if [[ "$ID" == "fedora" ]]; then
     dnf autoremove -y
     dnf clean all
 
-    # Comprobar si hay un kernel nuevo pendiente (código 100 = hay actualizaciones)
     set +e
     dnf check-update "kernel-cachyos*" >/dev/null 2>&1
     KERNEL_UPDATE=$?
@@ -751,32 +805,6 @@ if [[ "$ID" == "fedora" ]]; then
         echo -e "\n   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\"\e[0m"
         echo -e "\e[1;33m========================================================\e[0m\n"
     fi
-
-elif [[ "$ID" == "arch" ]]; then
-    echo "-> 1. Sincronizando bases de datos..."
-    pacman -Sy
-
-    # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
-    KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
-
-    echo "-> 2. Actualizando paquetes generales (excluyendo kernel y drivers NVIDIA)..."
-    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,opencl-nvidia,lib32-opencl-nvidia"
-
-    echo "-> 3. Actualizando Flatpaks..."
-    flatpak update -y
-
-    echo "-> 4. Limpiando paquetes huérfanos y caché..."
-    ORPHANS=$(pacman -Qdtq || true)
-    [ -n "$ORPHANS" ] && pacman -Rns --noconfirm $ORPHANS
-    pacman -Sc --noconfirm
-
-    if [ -n "$KERNEL_PENDING" ]; then
-        echo -e "\n\e[1;33m========================================================\e[0m"
-        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
-        echo -e " Instálalo ejecutando este comando y espera a que termine:"
-        echo -e "\n   \e[1;32msudo pacman -Syu\e[0m"
-        echo -e "\e[1;33m========================================================\e[0m\n"
-    fi
 fi
 
 echo "=== Mantenimiento completado con éxito ==="
@@ -785,14 +813,12 @@ EOF
 chmod +x /usr/local/sbin/mantenimiento
 [ /usr/local/sbin/mantenimiento -ef /usr/local/bin/mantenimiento ] || ln -sf /usr/local/sbin/mantenimiento /usr/local/bin/mantenimiento
 
-
 # Paso 10: Diagnóstico
 echo -e "\n${VERDE}[10/10] Diagnóstico de arranque...${NC}"
 systemd-analyze || true
 echo -e "\n${AZUL}Servicios más lentos (top 10):${NC}"
 systemd-analyze blame | head -n 10 || true
 
-# --- CIERRE ---
 echo -e "\n${AZUL}=====================================================${NC}"
 echo -e "            PROCESO DE CARGA TERMINADO               "
 echo -e "${AZUL}=====================================================${NC}"
