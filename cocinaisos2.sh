@@ -35,18 +35,23 @@ pausar() {
 seleccionar_variante() {
     while true; do
         clear
-        echo -e "${AZUL}=================================================================${NC}"
-        echo -e "   🎯 SELECCIONA LA VARIANTE DE BAZZITE KINETICWE A COCINAR"
-        echo -e "${AZUL}=================================================================${NC}"
-        echo -e " 1) ${VERDE}Bazzite Kineticwe (AMD/Intel Desktop & Laptops)${NC}"
-        echo -e " 2) ${VERDE}Bazzite Kineticwe (NVIDIA Viejas Desktop & Laptops)${NC}"
-        echo -e " 3) ${VERDE}Bazzite Kineticwe (NVIDIA Nuevas Desktop & Laptops)${NC}"
-        echo -e " 4) ${AMARILLO}Bazzite Kineticwe Deck (AMD/Intel Handhelds)${NC}"
-        echo -e " 5) ${AMARILLO}Bazzite Kineticwe Deck (NVIDIA Handhelds)${NC}"
-        echo -e " 0) Salir"
-        echo -e "${AZUL}=================================================================${NC}"
+        echo -e "${AZUL}╔═══════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${AZUL}║${NC}   🎯 ${NEGRITA}SELECCIONA LA VARIANTE DE BAZZITE KINETICWE A COCINAR${NC}    ${AZUL}║${NC}"
+        echo -e "${AZUL}╠═══════════════════════════════════════════════════════════════╣${NC}"
+        echo -e "${AZUL}║${NC}  🖥️  ${VERDE}SOBREMESA Y PORTÁTILES (Desktop & Laptops)${NC}               ${AZUL}║${NC}"
+        echo -e "${AZUL}║${NC}    ${VERDE}1)${NC} Bazzite Kineticwe       (AMD / Intel)                   ${AZUL}║${NC}"
+        echo -e "${AZUL}║${NC}    ${VERDE}2)${NC} Bazzite Kineticwe       (NVIDIA Viejas)                ${AZUL}║${NC}"
+        echo -e "${AZUL}║${NC}    ${VERDE}3)${NC} Bazzite Kineticwe       (NVIDIA Nuevas)                ${AZUL}║${NC}"
+        echo -e "${AZUL}╠───────────────────────────────────────────────────────────────╣${NC}"
+        echo -e "${AZUL}║${NC}  🎮  ${AMARILLO}CONSOLAS PORTÁTILES (Handhelds)${NC}                          ${AZUL}║${NC}"
+        echo -e "${AZUL}║${NC}    ${AMARILLO}4)${NC} Bazzite Kineticwe Deck  (AMD / Intel)                   ${AZUL}║${NC}"
+        echo -e "${AZUL}║${NC}    ${AMARILLO}5)${NC} Bazzite Kineticwe Deck  (NVIDIA)                        ${AZUL}║${NC}"
+        echo -e "${AZUL}╠═══════════════════════════════════════════════════════════════╣${NC}"
+        echo -e "${AZUL}║${NC}    ${ROJO}0)${NC} Salir                                                   ${AZUL}║${NC}"
+        echo -e "${AZUL}╚═══════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
 
-        read -rp "Elige una build [0-5]: " op_var
+        read -rp " 👉 Elige una build [0-5]: " op_var
 
         case $op_var in
             1)
