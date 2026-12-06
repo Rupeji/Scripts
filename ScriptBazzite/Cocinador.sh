@@ -82,10 +82,10 @@ obtener_espacio_libre_gb() {
     local ruta="$1"
     local kb
     kb=$(df -Pk "$ruta" 2>/dev/null | awk 'NR==2 {print $4}')
-    if [ -n "$kb" ] && [ "$kb" -gt 0 ] 2>/dev/null; then
+    if [ -n "$kb" ] && [ "$kb" -ge 0 ] 2>/dev/null; then
         echo $((kb / 1024 / 1024))
     else
-        echo "0"
+        echo ""
     fi
 }
 
@@ -126,7 +126,7 @@ seleccionar_workdir() {
         if es_fs_posix "$fs_base" && [ "$fs_base" != "tmpfs" ]; then
             local libre
             libre=$(obtener_espacio_libre_gb "$base")
-            if [ "$libre" -gt "$mejor_espacio" ]; then
+            if [ -n "$libre" ] && [ "$libre" -gt "$mejor_espacio" ]; then
                 mejor_espacio="$libre"
                 mejor_base="$base"
             fi
@@ -282,7 +282,7 @@ verificar_podman() {
 limpiar_todo() {
     echo -e "\n${ROJO}[-] Eliminando directorios temporales y cachés de construcción...${NC}"
     limpiar_temporales_sesion
-    $SUDO rm -rf /var/tmp/.cocinaisos-build-* "$HOME/.cache/.cocinaisos-build-"* "$RUTA_DESTINO/CustomBazzite" /tmp/bazzite-kinetic-builder-config.toml 2>/dev/null || true
+    $SUDO rm -rf /var/tmp/.cocinaisos-build-* "$HOME/.cache/.cocinaisos-build-"* 2>/dev/null || true
 
     if command -v podman &> /dev/null; then
         $SUDO podman rmi -f "$TEMP_IMAGE" &>/dev/null || true
@@ -326,13 +326,13 @@ hornear_iso() {
     libre_dest=$(obtener_espacio_libre_gb "$RUTA_DESTINO")
     libre_work=$(obtener_espacio_libre_gb "$WORK_DIR")
 
-    if [ "$libre_dest" -gt 0 ] && [ "$libre_dest" -lt 8 ]; then
+    if [ -n "$libre_dest" ] && [ "$libre_dest" -lt 8 ]; then
         echo -e "${AMARILLO}[!] Aviso: Quedan ~${libre_dest} GB libres en '$RUTA_DESTINO'. Una ISO suele ocupar entre 5 y 7 GB.${NC}"
         read -rp "¿Deseas continuar de todos modos? [s/N]: " resp_esp
         [[ ! "$resp_esp" =~ ^[sSyY]$ ]] && { limpiar_temporales_sesion; return; }
     fi
 
-    if [ "$libre_work" -gt 0 ] && [ "$libre_work" -lt 10 ]; then
+    if [ -n "$libre_work" ] && [ "$libre_work" -lt 10 ]; then
         echo -e "${AMARILLO}[!] Aviso: Quedan ~${libre_work} GB libres en el directorio temporal '$WORK_DIR'.${NC}"
         read -rp "¿Deseas continuar de todos modos? [s/N]: " resp_esp_w
         [[ ! "$resp_esp_w" =~ ^[sSyY]$ ]] && { limpiar_temporales_sesion; return; }
