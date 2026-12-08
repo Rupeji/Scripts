@@ -365,7 +365,7 @@ echo -e "${AZUL}=====================================================${NC}"
 echo -e "\n${VERDE}[1/10] Limpiando caché, asegurando plugins DNF y actualizando el sistema...${NC}"
 dnf clean metadata
 dnf install -y dnf5-plugins
-dnf upgrade --refresh -y
+dnf upgrade --refresh -y --exclude="kernel,kernel-core,kernel-modules,kernel-modules-core,kernel-modules-extra"
 
 # Paso 2: Configuración de Repositorios
 echo -e "\n${VERDE}[2/10] Configurando repositorios adicionales...${NC}"
