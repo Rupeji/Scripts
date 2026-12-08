@@ -369,12 +369,12 @@ dnf upgrade --refresh -y --exclude="kernel,kernel-core,kernel-modules,kernel-mod
 # Paso 2: Configuración de Repositorios (idempotente para múltiples ejecuciones)
 echo -e "\n${VERDE}[2/10] Configurando repositorios adicionales...${NC}"
 dnf install -y flatpak
-flatpak remote-add --if-not-exists flathub https://flathub.org
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 echo -e "${AZUL}Verificando RPM Fusion...${NC}"
 RPMFUSION_PKGS=()
-rpm -q rpmfusion-free-release &>/dev/null || RPMFUSION_PKGS+=("https://rpmfusion.org(rpm -E %fedora).noarch.rpm")
-rpm -q rpmfusion-nonfree-release &>/dev/null || RPMFUSION_PKGS+=("https://rpmfusion.org(rpm -E %fedora).noarch.rpm")
+rpm -q rpmfusion-free-release &>/dev/null || RPMFUSION_PKGS+=("https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm")
+rpm -q rpmfusion-nonfree-release &>/dev/null || RPMFUSION_PKGS+=("https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm")
 if [ ${#RPMFUSION_PKGS[@]} -gt 0 ]; then
     dnf install -y "${RPMFUSION_PKGS[@]}"
 fi
@@ -390,7 +390,7 @@ if [ "$MODO_DECK" = true ]; then
     echo -e "${AZUL}Verificando repositorio Terra y Terra Extras (gamescope-session / terra-gamescope)...${NC}"
     if ! rpm -q terra-release &>/dev/null; then
         dnf5 install -y --nogpgcheck \
-            --repofrompath "terra-bootstrap,https://fyralabs.com(rpm -E %fedora)" \
+            --repofrompath "terra-bootstrap,https://repos.fyralabs.com/terra$(rpm -E %fedora)" \
             terra-release terra-gpg-keys
     fi
     if ! rpm -q terra-release-extras &>/dev/null; then
@@ -448,7 +448,7 @@ echo -e "\n${VERDE}[4/10] Descargando dotfiles y recursos...${NC}"
 DIR_TMP_KINETIC="/tmp/git_bazzite_kinetic_setup"
 rm -rf "$DIR_TMP_KINETIC"
 
-URL_KINETIC="https://github.com"
+URL_KINETIC="https://github.com/Rupeji/Fedora"
 
 if git clone --depth 1 "$URL_KINETIC" "$DIR_TMP_KINETIC"; then
     DIR_SOURCE_BUILD="$DIR_TMP_KINETIC/build_files"
@@ -834,7 +834,7 @@ fi
 echo -e "\n${VERDE}[7/10] Descargando activos estéticos (IconsWalls) y configurando rutas...${NC}"
 DIR_TMP_WALLS="/tmp/git_iconswalls_backup"
 rm -rf "$DIR_TMP_WALLS"
-URL_ASSETS="https://github.com"
+URL_ASSETS="https://github.com/Rupeji/IconsWalls"
 
 if git clone --depth 1 "$URL_ASSETS" "$DIR_TMP_WALLS"; then
     mkdir -p /etc/skel/Pictures /etc/skel/.config/noctalia/activos
