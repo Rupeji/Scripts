@@ -382,9 +382,10 @@ if [ "$INSTALAR_NVIDIA" = true ] && [ "$NVIDIA_OPEN" = true ]; then
 fi
 
 if [ "$MODO_DECK" = true ]; then
-    echo -e "${AZUL}Habilitando repositorio Terra (gamescope-session / terra-gamescope)...${NC}"
+    echo -e "${AZUL}Habilitando repositorio Terra y Terra Extras (gamescope-session / terra-gamescope)...${NC}"
     dnf5 install -y --nogpgcheck --repofrompath "terra,https://repos.fyralabs.com/terra$(rpm -E %fedora)" terra-release terra-gpg-keys || \
     dnf5 config-manager addrepo --overwrite --from-repofile=https://terra.fyralabs.com/terra.repo
+    dnf5 install -y terra-release-extras || true
 fi
 
 dnf copr enable theblackdon/kwee -y
@@ -646,12 +647,17 @@ fi
 # Paso 6: Aplicaciones de Gaming, Drivers Gráficos y (opcional) Impresoras/Escáneres
 echo -e "\n${VERDE}[6/10] Instalando aplicaciones de juegos...${NC}"
 if [ "$MODO_DECK" = true ]; then
-    dnf install -y --allowerasing \
+    dnf5 install -y terra-release-extras || true
+    GAMESCOPE_PKG="gamescope"
+    if dnf5 -q repoquery --available terra-gamescope 2>/dev/null | grep -q .; then
+        GAMESCOPE_PKG="terra-gamescope"
+    fi
+    dnf5 install -y --allowerasing \
         discord protonplus steam mangohud gamemode python3-gobject \
         xorg-x11-server-Xwayland \
-        terra-gamescope gamescope-session gamescope-session-steam game-devices-udev
+        "$GAMESCOPE_PKG" gamescope-session gamescope-session-steam game-devices-udev
 else
-    dnf install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
+    dnf5 install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 fi
 
 dnf swap ffmpeg-free ffmpeg --allowerasing -y
