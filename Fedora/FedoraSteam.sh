@@ -383,9 +383,14 @@ fi
 
 if [ "$MODO_DECK" = true ]; then
     echo -e "${AZUL}Habilitando repositorio Terra y Terra Extras (gamescope-session / terra-gamescope)...${NC}"
-    dnf5 install -y --nogpgcheck --repofrompath "terra,https://repos.fyralabs.com/terra$(rpm -E %fedora)" terra-release terra-gpg-keys || \
-    dnf5 config-manager addrepo --overwrite --from-repofile=https://terra.fyralabs.com/terra.repo
-    dnf5 install -y terra-release-extras || true
+    if ! rpm -q terra-release &>/dev/null; then
+        dnf5 install -y --nogpgcheck \
+            --repofrompath "terra-bootstrap,https://repos.fyralabs.com/terra$(rpm -E %fedora)" \
+            terra-release terra-gpg-keys
+    fi
+    if ! rpm -q terra-release-extras &>/dev/null; then
+        dnf5 install -y terra-release-extras || true
+    fi
 fi
 
 dnf copr enable theblackdon/kwee -y
