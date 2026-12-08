@@ -896,6 +896,7 @@ fi
 
 for cfg in \
     "$HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$HOME/.config/noctalia-kwe/templates.toml" \
     "$HOME/.config/noctalia/noctalia-config.toml" \
     "$HOME/.config/qt5ct/qt5ct.conf" \
     "$HOME/.config/qt6ct/qt6ct.conf"; do
@@ -938,6 +939,7 @@ ln -sf /usr/lib/systemd/user/kinetic-user-init.service \
 
 for cfg in \
     "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$USER_HOME/.config/noctalia-kwe/templates.toml" \
     "$USER_HOME/.config/noctalia/noctalia-config.toml" \
     "$USER_HOME/.config/qt5ct/qt5ct.conf" \
     "$USER_HOME/.config/qt6ct/qt6ct.conf"; do
