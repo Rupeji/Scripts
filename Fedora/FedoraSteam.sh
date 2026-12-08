@@ -396,13 +396,19 @@ dnf makecache --refresh
 
 # Paso 3: Aplicaciones base + pila mínima de escritorio Wayland y soporte Wi-Fi
 echo -e "\n${VERDE}[3/10] Instalando entorno KineticWE, Wi-Fi, audio, portales y herramientas...${NC}"
+dnf5 clean all
+dnf5 makecache --refresh
+
 dnf5 install -y \
     kineticwe kineticwe-greeter \
     qt5ct qt6ct \
     NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
     bluez pciutils usbutils \
-    firefox fastfetch kitty fish loupe gnome-text-editor mediawriter luciole-git 7zip git tar curl \
+    firefox fastfetch kitty fish loupe gnome-text-editor mediawriter 7zip git tar curl \
     xdg-user-dirs policycoreutils-python-utils
+
+# Instalar luciole-git omitiendo el chequeo GPG si su firma en COPR falla en fc45
+dnf5 install -y --nogpgcheck luciole-git
 
 dnf remove alacritty -y || true
 
