@@ -677,7 +677,7 @@ if [ "$MODO_DECK" = true ]; then
         xorg-x11-server-Xwayland \
         "$GAMESCOPE_PKG" gamescope-session gamescope-session-steam game-devices-udev
 
-    if systemctl list-unit-files cardwired.service &>/dev/null; then
+    if systemctl cat cardwired.service &>/dev/null; then
         echo " -> Habilitando servicio cardwired para Steam Gaming Mode..."
         systemctl enable cardwired.service || true
     fi
@@ -685,7 +685,11 @@ else
     dnf5 install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 fi
 
-dnf swap ffmpeg-free ffmpeg --allowerasing -y
+if rpm -q ffmpeg-free &>/dev/null; then
+    dnf swap ffmpeg-free ffmpeg --allowerasing -y
+else
+    dnf install ffmpeg --allowerasing -y
+fi
 dnf install @multimedia --setopt="install_weak_deps=False" --exclude=PackageKit-gstreamer-plugin -y
 
 cat << 'EOF' > /usr/bin/game-perf
