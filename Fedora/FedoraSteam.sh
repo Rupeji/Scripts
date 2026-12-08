@@ -903,7 +903,7 @@ cat << 'EOF' > /usr/lib/systemd/user/kinetic-user-init.service
 [Unit]
 Description=Adaptar rutas de dotfiles de Kinetic al usuario actual
 ConditionPathExists=!%h/.local/state/kinetic-user-init.done
-Before=graphical-session-pre.target
+Before=graphical-session-pre.target kineticwe-shell.service noctalia-kwe.service
 
 [Service]
 Type=oneshot
