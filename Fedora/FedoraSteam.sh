@@ -661,6 +661,10 @@ if [ "$MODO_DECK" = true ]; then
         discord protonplus steam mangohud gamemode python3-gobject \
         xorg-x11-server-Xwayland \
         "$GAMESCOPE_PKG" gamescope-session gamescope-session-steam game-devices-udev
+
+    if systemctl list-unit-files cardwired.service &>/dev/null; then
+        systemctl enable cardwired.service || true
+    fi
 else
     dnf5 install -y discord protonplus steam mangohud gamescope gamemode python3-gobject
 fi
