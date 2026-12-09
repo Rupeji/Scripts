@@ -20,7 +20,7 @@ fi
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     TARGET_USER="$SUDO_USER"
 else
-    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
+    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ {print $1; exit}' /etc/passwd)
 fi
 
 if [ -z "${TARGET_USER:-}" ] || ! id "$TARGET_USER" &>/dev/null; then
@@ -1004,20 +1004,32 @@ DECK_USER="${TARGET_USER}"
 SESSION_ARG="steam"
 EOF
 
-    cat << 'EOF' > /usr/libexec/kineticos-autologin-greeter
+cat << 'EOF' > /usr/libexec/kineticos-autologin-greeter
 #!/usr/bin/env python3
 import json
 import os
+import pwd
 import socket
 import struct
 import sys
 
-DECK_USER = "veronica"
+DECK_USER = ""
 if os.path.exists("/etc/kineticos/deck-session.env"):
     with open("/etc/kineticos/deck-session.env", "r") as f:
         for line in f:
             if line.startswith("DECK_USER="):
-                DECK_USER = line.split("=", 1)[1].strip().strip('"')
+                DECK_USER = line.split("=", 1)[1].strip().strip('"').strip("'")
+                break
+
+if not DECK_USER:
+    for entry in sorted(pwd.getpwall(), key=lambda u: u.pw_uid):
+        if 1000 <= entry.pw_uid < 60000 and not entry.pw_shell.endswith(("nologin", "false")):
+            DECK_USER = entry.pw_name
+            break
+
+if not DECK_USER:
+    sys.stderr.write("kineticos-autologin-greeter: no se encontró ningún usuario humano (UID 1000-59999).\n")
+    sys.exit(1)
 
 def send(sock, msg):
     payload = json.dumps(msg).encode("utf-8")
