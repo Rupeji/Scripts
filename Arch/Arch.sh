@@ -20,7 +20,7 @@ fi
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     TARGET_USER="$SUDO_USER"
 else
-    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 {print $1; exit}' /etc/passwd)
+    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ {print $1; exit}' /etc/passwd)
 fi
 
 if [ -z "${TARGET_USER:-}" ] || ! id "$TARGET_USER" &>/dev/null; then
@@ -43,6 +43,11 @@ PERFIL_CPU="desconocido"
 CPU_MODELO="Desconocido"
 PERFIL_GPU="generica"
 ES_PORTATIL=false
+ES_HANDHELD=false
+INSTALAR_NVIDIA=false
+NVIDIA_OPEN=true
+MODO_DECK=false
+PAQUETES_GRAFICOS=()
 
 # 1. Procesador
 CPU_VENDOR=$(awk -F: '/^vendor_id/{gsub(/^[ \t]+/, "", $2); print $2; exit}' /proc/cpuinfo 2>/dev/null || true)
@@ -115,21 +120,46 @@ describir_gpu() {
     esac
 }
 
+actualizar_estado_nvidia() {
+    case "$PERFIL_GPU" in
+        nvidia|intel-nvidia|amd-nvidia) INSTALAR_NVIDIA=true ;;
+        *)                              INSTALAR_NVIDIA=false ;;
+    esac
+}
+
 configurar_paquetes_graficos() {
+    local NVIDIA_PKGS=()
+    if [ "$NVIDIA_OPEN" = true ]; then
+        NVIDIA_PKGS=(
+            linux-cachyos-nvidia-open
+            nvidia-utils
+            lib32-nvidia-utils
+            nvidia-settings
+            opencl-nvidia
+            lib32-opencl-nvidia
+            libva-nvidia-driver
+        )
+    else
+        NVIDIA_PKGS=(
+            linux-cachyos-nvidia-580xx
+            nvidia-580xx-utils
+            lib32-nvidia-580xx-utils
+            nvidia-580xx-settings
+            opencl-nvidia-580xx
+            lib32-opencl-nvidia-580xx
+            libva-nvidia-driver
+        )
+    fi
+
     case "$PERFIL_GPU" in
         nvidia)
             INSTALAR_NVIDIA=true
             PAQUETES_GRAFICOS=(
-                linux-cachyos-nvidia-open
-                nvidia-utils
-                lib32-nvidia-utils
-                nvidia-settings
-                opencl-nvidia
-                lib32-opencl-nvidia
-                libva-nvidia-driver
+                "${NVIDIA_PKGS[@]}"
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
+                libva-utils
             )
             ;;
         amd)
@@ -142,6 +172,7 @@ configurar_paquetes_graficos() {
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
+                libva-utils
             )
             ;;
         intel)
@@ -156,18 +187,13 @@ configurar_paquetes_graficos() {
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
+                libva-utils
             )
             ;;
         intel-nvidia)
             INSTALAR_NVIDIA=true
             PAQUETES_GRAFICOS=(
-                linux-cachyos-nvidia-open
-                nvidia-utils
-                lib32-nvidia-utils
-                nvidia-settings
-                opencl-nvidia
-                lib32-opencl-nvidia
-                libva-nvidia-driver
+                "${NVIDIA_PKGS[@]}"
                 mesa
                 lib32-mesa
                 vulkan-intel
@@ -177,19 +203,14 @@ configurar_paquetes_graficos() {
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
+                libva-utils
                 switcheroo-control
             )
             ;;
         amd-nvidia)
             INSTALAR_NVIDIA=true
             PAQUETES_GRAFICOS=(
-                linux-cachyos-nvidia-open
-                nvidia-utils
-                lib32-nvidia-utils
-                nvidia-settings
-                opencl-nvidia
-                lib32-opencl-nvidia
-                libva-nvidia-driver
+                "${NVIDIA_PKGS[@]}"
                 mesa
                 lib32-mesa
                 vulkan-radeon
@@ -197,6 +218,7 @@ configurar_paquetes_graficos() {
                 vulkan-icd-loader
                 lib32-vulkan-icd-loader
                 vulkan-tools
+                libva-utils
                 switcheroo-control
             )
             ;;
@@ -256,12 +278,14 @@ menu_manual() {
     esac
 
     echo -e "\n${AMARILLO}3) Selecciona el tipo de equipo:${NC}"
-    echo "  1) Sobremesa"
+    echo "  1) Sobremesa / HTPC"
     echo "  2) Portátil (genérico)"
-    read -r -p "-> Tipo de equipo [1/2]: " op_tipo
+    echo "  3) Consola / Handheld (PC portátil gaming)"
+    read -r -p "-> Tipo de equipo [1-3]: " op_tipo
     case "$op_tipo" in
-        1) ES_PORTATIL=false ;;
-        2) ES_PORTATIL=true ;;
+        1) ES_PORTATIL=false; ES_HANDHELD=false ;;
+        2) ES_PORTATIL=true;  ES_HANDHELD=false ;;
+        3) ES_PORTATIL=true;  ES_HANDHELD=true ;;
         *)
             echo -e "${AMARILLO}Opción de equipo no válida. Saliendo.${NC}"
             exit 1
@@ -305,6 +329,62 @@ else
     esac
 fi
 
+actualizar_estado_nvidia
+
+# ============================================================
+# SELECCIÓN DE EDICIÓN: ESCRITORIO VS STEAMDECK (MODO JUEGO)
+# ============================================================
+DEFAULT_EDICION="1"
+[ "$ES_HANDHELD" = true ] && DEFAULT_EDICION="2"
+
+echo -e "\n${AMARILLO}Selecciona el modo de arranque / edición (estilo Bazzite):${NC}"
+echo "  1) Escritorio KineticWE (equivalente a bazzite-kinetic / -nvidia)"
+echo "     Arranca en Noctalia Greeter hacia el escritorio KineticWE."
+echo "  2) SteamDeck / Consola HTPC (equivalente a bazzite-kinetic-deck / -deck-nvidia)"
+echo "     Arranca directo en Modo Juego (SteamOS / Gamescope) y permite"
+echo "     pasar a KineticWE sin contraseña y volver al Modo Juego desde el dock."
+read -r -p "-> Edición [1/2] (Enter = ${DEFAULT_EDICION}): " op_edicion
+op_edicion="${op_edicion:-$DEFAULT_EDICION}"
+
+case "$op_edicion" in
+    1) MODO_DECK=false ;;
+    2)
+        MODO_DECK=true
+        if [ "$PERFIL_GPU" = "generica" ]; then
+            echo -e "\n${AMARILLO}Aviso: Has elegido Modo SteamDeck con gráfica genérica/VM.${NC}"
+            echo "Gamescope en modo embebido DRM suele fallar en máquinas virtuales sin GPU passthrough."
+            read -r -p "¿Continuar igualmente con Modo SteamDeck? [s/N]: " resp_vm
+            case "${resp_vm,,}" in
+                s|si|sí|y|yes) ;;
+                *) MODO_DECK=false ;;
+            esac
+        fi
+        ;;
+    *)
+        echo -e "${AMARILLO}Opción de edición no válida. Saliendo.${NC}"
+        exit 1
+        ;;
+esac
+
+# ============================================================
+# SELECCIÓN DE DRIVER NVIDIA (OPEN VS LEGACY) SI APLICA
+# ============================================================
+if [ "$INSTALAR_NVIDIA" = true ]; then
+    echo -e "\n${AMARILLO}Selecciona el módulo de kernel NVIDIA:${NC}"
+    echo "  1) NVIDIA Open (linux-cachyos-nvidia-open) — Recomendado (GTX 16xx / RTX 20xx-50xx y Modo SteamDeck)"
+    echo "  2) NVIDIA Legacy / Propietario 580xx (linux-cachyos-nvidia-580xx) — Para GPUs GTX 10xx / 9xx o anteriores"
+    read -r -p "-> Driver NVIDIA [1/2] (Enter = 1): " op_nv
+    op_nv="${op_nv:-1}"
+    case "$op_nv" in
+        1) NVIDIA_OPEN=true ;;
+        2) NVIDIA_OPEN=false ;;
+        *)
+            echo -e "${AMARILLO}Opción de driver NVIDIA no válida. Saliendo.${NC}"
+            exit 1
+            ;;
+    esac
+fi
+
 configurar_paquetes_graficos
 
 # ============================================================
@@ -323,12 +403,37 @@ esac
 
 TIPO_EQUIPO_TEXTO="Sobremesa"
 [ "$ES_PORTATIL" = true ] && TIPO_EQUIPO_TEXTO="Portátil"
+[ "$ES_HANDHELD" = true ] && TIPO_EQUIPO_TEXTO="Consola / Handheld"
 IMPRESORAS_TEXTO="No"
 [ "$INSTALAR_IMPRESORAS" = true ] && IMPRESORAS_TEXTO="Sí"
 
+if [ "$MODO_DECK" = true ]; then
+    if [ "$INSTALAR_NVIDIA" = true ]; then
+        EDICION_TEXTO="SteamDeck / HTPC NVIDIA (equivalente a bazzite-kinetic-deck-nvidia)"
+    else
+        EDICION_TEXTO="SteamDeck / HTPC AMD-Intel (equivalente a bazzite-kinetic-deck)"
+    fi
+else
+    if [ "$INSTALAR_NVIDIA" = true ]; then
+        if [ "$NVIDIA_OPEN" = true ]; then
+            EDICION_TEXTO="Escritorio KineticWE NVIDIA Open (equivalente a bazzite-kinetic-nvidia-open)"
+        else
+            EDICION_TEXTO="Escritorio KineticWE NVIDIA Legacy (equivalente a bazzite-kinetic-nvidia)"
+        fi
+    else
+        EDICION_TEXTO="Escritorio KineticWE AMD-Intel (equivalente a bazzite-kinetic)"
+    fi
+fi
+
 echo -e "\n${AZUL}Resumen de instalación seleccionado:${NC}"
+echo -e "  • Edición / Modo      : ${VERDE}${EDICION_TEXTO}${NC}"
 echo -e "  • Procesador          : ${VERDE}${PERFIL_CPU^^}${NC}"
 echo -e "  • Gráfica             : ${VERDE}$(describir_gpu "$PERFIL_GPU")${NC}"
+if [ "$INSTALAR_NVIDIA" = true ]; then
+    NV_MOD_TEXTO="Legacy 580xx (linux-cachyos-nvidia-580xx)"
+    [ "$NVIDIA_OPEN" = true ] && NV_MOD_TEXTO="Open Kernel (linux-cachyos-nvidia-open)"
+    echo -e "  • Driver NVIDIA       : ${VERDE}${NV_MOD_TEXTO}${NC}"
+fi
 echo -e "  • Tipo de equipo      : ${VERDE}${TIPO_EQUIPO_TEXTO}${NC}"
 echo -e "  • Impresoras/Escáner  : ${VERDE}${IMPRESORAS_TEXTO}${NC}"
 
@@ -340,7 +445,7 @@ echo -e "${AZUL}=====================================================${NC}"
 # Paso 1: Habilitar multilib y actualizar sistema base
 echo -e "\n${VERDE}[1/10] Habilitando multilib y actualizando sistema base...${NC}"
 sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
-pacman -Syu --noconfirm --needed base-devel git curl wget tar p7zip
+pacman -Syu --noconfirm --needed base-devel git curl wget tar 7zip
 
 # Paso 2: Repositorios adicionales (CachyOS + KineticWE + Flatpak)
 echo -e "\n${VERDE}[2/10] Configurando repositorios de CachyOS, KineticWE y Flathub...${NC}"
@@ -363,57 +468,83 @@ if ! grep -q "\[cachyos\]" /etc/pacman.conf; then
     cachyos-rate-mirrors || true
 fi
 
-# 2.2 Repositorio binario de KineticWE
+# 2.2 Repositorio binario de KineticWE (GitHub)
 if ! grep -q "\[kineticwe\]" /etc/pacman.conf; then
     echo " -> Añadiendo llave y repositorio de KineticWE..."
     KEY_ID="FD258A99CDC5F61B04A335EEE163D34B273AE987"
-    curl -fLo /tmp/kineticwe.gpg https://github.com/theblack-don/KineticWE/releases/download/repo/kineticwe.gpg
-    
-    if gpg --show-keys --with-colons /tmp/kineticwe.gpg | grep -q "$KEY_ID"; then
-        pacman-key --add /tmp/kineticwe.gpg
+    if curl -fsSL https://github.com/theblack-don/KineticWE/releases/download/repo/kineticwe.gpg -o /tmp/kineticwe.gpg; then
+        if gpg --show-keys --with-colons /tmp/kineticwe.gpg | grep -q "$KEY_ID"; then
+            pacman-key --add /tmp/kineticwe.gpg
+            pacman-key --lsign-key "$KEY_ID"
+        else
+            echo "Error crítico: La huella de la llave GPG de KineticWE no coincide."
+            rm -f /tmp/kineticwe.gpg
+            exit 1
+        fi
+        rm -f /tmp/kineticwe.gpg
+    else
+        echo " -> No se pudo descargar kineticwe.gpg desde GitHub; intentando desde keyserver..."
+        pacman-key --recv-keys "$KEY_ID" --keyserver hkps://keys.openpgp.org
         pacman-key --lsign-key "$KEY_ID"
-        cat << 'EOF' >> /etc/pacman.conf
+    fi
+
+    cat << 'EOF' >> /etc/pacman.conf
 
 [kineticwe]
 Server = https://github.com/theblack-don/KineticWE/releases/download/repo
 EOF
-    else
-        echo "Error crítico: La huella de la llave GPG de KineticWE no coincide."
-        rm -f /tmp/kineticwe.gpg
-        exit 1
-    fi
-    rm -f /tmp/kineticwe.gpg
 fi
 
 pacman -Syyu --noconfirm
 
 # Paso 3: Entorno KineticWE, Wi-Fi, audio PipeWire y herramientas base
 echo -e "\n${VERDE}[3/10] Instalando KineticWE, Wi-Fi, audio PipeWire y utilidades...${NC}"
+pacman -S --noconfirm --needed kineticwe-keyring
 pacman -S --noconfirm --needed \
-    kineticwe-keyring kineticwe kineticwe-greeter \
+    kineticwe kineticwe-greeter \
     qt5ct qt6ct \
     networkmanager wpa_supplicant iw wireless-regdb pciutils usbutils \
     firefox fastfetch kitty fish loupe gnome-text-editor \
     xdg-user-dirs xdg-desktop-portal-gtk \
+    gvfs gvfs-smb gvfs-mtp ffmpegthumbnailer poppler socat \
     pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber \
-    bluez bluez-utils avahi nss-mdns
+    bluez bluez-utils avahi nss-mdns \
+    gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad
 
-# Compilar e instalar Luciole directamente desde GitHub (sin AUR ni yay)
-echo " -> Compilando Luciole desde su repositorio oficial..."
-pacman -S --noconfirm --needed \
-    meson ninja wayland wayland-protocols libglvnd libepoxy libxkbcommon \
-    fontconfig freetype2 cairo pango harfbuzz glib2 gdk-pixbuf2 \
-    libpng librsvg libwebp libjxl libarchive acl xz \
-    curl libxml2 stb tomlplusplus nlohmann-json
+# Instalar Luciole desde [extra] si está disponible, o compilarlo desde GitHub como respaldo
+if pacman -Si luciole &>/dev/null; then
+    echo " -> Instalando Luciole desde los repositorios oficiales de Arch..."
+    pacman -S --noconfirm --needed luciole
+else
+    echo " -> Compilando Luciole desde su repositorio oficial..."
+    pacman -S --noconfirm --needed \
+        meson ninja wayland wayland-protocols libglvnd libepoxy libxkbcommon \
+        fontconfig freetype2 cairo pango harfbuzz glib2 gdk-pixbuf2 \
+        libpng librsvg libwebp libjxl libarchive acl xz \
+        curl libxml2 stb tomlplusplus nlohmann-json
 
-rm -rf /tmp/luciole-build
-git clone --depth 1 https://github.com/noctalia-dev/luciole.git /tmp/luciole-build
-meson setup /tmp/luciole-build/build /tmp/luciole-build --prefix=/usr/local --buildtype=release
-ninja -C /tmp/luciole-build/build
-ninja -C /tmp/luciole-build/build install
-mkdir -p /usr/local/share
-git -C /tmp/luciole-build rev-parse HEAD > /usr/local/share/luciole.commit
-rm -rf /tmp/luciole-build
+    rm -rf /tmp/luciole-build
+    git clone --depth 1 https://github.com/noctalia-dev/luciole.git /tmp/luciole-build
+    meson setup /tmp/luciole-build/build /tmp/luciole-build --prefix=/usr/local --buildtype=release
+    ninja -C /tmp/luciole-build/build
+    ninja -C /tmp/luciole-build/build install
+    mkdir -p /usr/local/share
+    git -C /tmp/luciole-build rev-parse HEAD > /usr/local/share/luciole.commit
+    rm -rf /tmp/luciole-build
+fi
+
+# Compilar e instalar gSlapper directamente desde GitHub
+echo " -> Compilando gSlapper desde su repositorio oficial..."
+pacman -S --noconfirm --needed meson ninja wayland wayland-protocols
+rm -rf /tmp/gslapper-build
+if git clone --depth 1 https://github.com/Nomadcxx/gSlapper.git /tmp/gslapper-build; then
+    meson setup /tmp/gslapper-build/build /tmp/gslapper-build --prefix=/usr/local --buildtype=release
+    ninja -C /tmp/gslapper-build/build
+    ninja -C /tmp/gslapper-build/build install
+    rm -rf /tmp/gslapper-build
+fi
+
+pacman -Qq alacritty &>/dev/null && pacman -Rns --noconfirm alacritty || true
 
 # Generar carpetas XDG estándar del usuario
 runuser -u "$TARGET_USER" -- xdg-user-dirs-update 2>/dev/null || true
@@ -555,9 +686,13 @@ EOF
 
 mkdir -p /etc/udev/rules.d
 cat << 'EOF' > /etc/udev/rules.d/60-ioschedulers.rules
-ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
-ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
-ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+EOF
+
+cat << 'EOF' > /etc/udev/rules.d/65-cpu-dma-latency.rules
+KERNEL=="cpu_dma_latency", SUBSYSTEM=="misc", GROUP="wheel", MODE="0660", TAG+="uaccess"
 EOF
 
 mkdir -p /etc/environment.d
@@ -575,6 +710,8 @@ if [ "$ES_PORTATIL" = false ]; then
 [connection]
 wifi.powersave = 2
 EOF
+else
+    rm -f /etc/NetworkManager/conf.d/99-wifi-powersave.conf
 fi
 
 echo " -> Configurando THP en modo madvise..."
@@ -615,14 +752,14 @@ fi
 
 systemctl enable --now tuned tuned-ppd
 if [ "$ES_PORTATIL" = true ]; then
-    echo " -> Aplicando perfil energético balanced (portátil)..."
+    echo " -> Aplicando perfil energético balanced (portátil/handheld)..."
     tuned-adm profile balanced || true
 else
-    echo " -> Aplicando perfil energético latency-performance (sobremesa)..."
+    echo " -> Aplicando perfil energético latency-performance (sobremesa/HTPC)..."
     tuned-adm profile latency-performance || true
 fi
 
-# Paso 6: Aplicaciones de Gaming, script game-perf y (opcional) Impresoras/Escáneres
+# Paso 6: Aplicaciones de Gaming, Drivers Gráficos, game-perf y (opcional) Impresoras/Escáneres
 echo -e "\n${VERDE}[6/10] Instalando drivers gráficos ($(describir_gpu "$PERFIL_GPU")) y aplicaciones de gaming...${NC}"
 pacman -S --noconfirm --needed "${PAQUETES_GRAFICOS[@]}"
 
@@ -630,16 +767,31 @@ if pacman -Qq switcheroo-control &>/dev/null; then
     systemctl enable switcheroo-control.service || true
 fi
 
-pacman -S --noconfirm --needed \
-    discord steam proton-cachyos-slr \
-    mangohud lib32-mangohud \
-    gamescope gamemode lib32-gamemode \
-    python-gobject ffmpeg gst-libav gst-plugins-good gst-plugins-bad gst-plugins-ugly
+if [ "$MODO_DECK" = true ]; then
+    pacman -S --noconfirm --needed \
+        discord steam proton-cachyos-slr protonplus \
+        mangohud lib32-mangohud \
+        gamescope lib32-gamescope gamescope-session-cachyos \
+        xorg-xwayland gamemode lib32-gamemode \
+        python-gobject ffmpeg gst-libav gst-plugins-good gst-plugins-bad gst-plugins-ugly
+
+    if systemctl cat cardwired.service &>/dev/null; then
+        echo " -> Habilitando servicio cardwired para Steam Gaming Mode..."
+        systemctl enable cardwired.service || true
+    fi
+else
+    pacman -S --noconfirm --needed \
+        discord steam proton-cachyos-slr protonplus \
+        mangohud lib32-mangohud \
+        gamescope xorg-xwayland gamemode lib32-gamemode \
+        python-gobject ffmpeg gst-libav gst-plugins-good gst-plugins-bad gst-plugins-ugly
+fi
 
 usermod -aG gamemode "$TARGET_USER"
 
 cat << 'EOF' > /usr/bin/game-perf
 #!/usr/bin/env python3
+import glob
 import os
 import shutil
 import signal
@@ -700,7 +852,21 @@ def release_power_profile(hold):
         pass
 
 
+def on_battery():
+    try:
+        for p in glob.glob("/sys/class/power_supply/*/status"):
+            with open(p, "r") as f:
+                if f.read().strip() == "Discharging":
+                    return True
+    except OSError:
+        pass
+    return False
+
+
 def open_dma_latency():
+    dma_env = os.environ.get("GAME_PERF_DMA")
+    if dma_env == "0" or (dma_env != "1" and on_battery()):
+        return None
     try:
         fd = os.open("/dev/cpu_dma_latency", os.O_WRONLY)
         os.write(fd, struct.pack("i", 0))
@@ -840,6 +1006,7 @@ fi
 
 for cfg in \
     "$HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$HOME/.config/noctalia-kwe/templates.toml" \
     "$HOME/.config/noctalia/noctalia-config.toml" \
     "$HOME/.config/qt5ct/qt5ct.conf" \
     "$HOME/.config/qt6ct/qt6ct.conf"; do
@@ -866,7 +1033,7 @@ cat << 'EOF' > /usr/lib/systemd/user/kinetic-user-init.service
 [Unit]
 Description=Adaptar rutas de dotfiles de Kinetic al usuario actual
 ConditionPathExists=!%h/.local/state/kinetic-user-init.done
-Before=graphical-session-pre.target
+Before=graphical-session-pre.target kineticwe-shell.service noctalia-kwe.service
 
 [Service]
 Type=oneshot
@@ -882,6 +1049,7 @@ ln -sf /usr/lib/systemd/user/kinetic-user-init.service \
 
 for cfg in \
     "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml" \
+    "$USER_HOME/.config/noctalia-kwe/templates.toml" \
     "$USER_HOME/.config/noctalia/noctalia-config.toml" \
     "$USER_HOME/.config/qt5ct/qt5ct.conf" \
     "$USER_HOME/.config/qt6ct/qt6ct.conf"; do
@@ -897,30 +1065,241 @@ for cfg in \
         fi
     fi
 done
+rm -f "$USER_HOME/.local/state/kinetic-user-init.done"
 chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config"
 
 # ==============================================================================
-# PASO 8: GREETER, PERFIL NVIDIA WAYLAND, FLATPAK Y GESTOR DE ARRANQUE
+# PASO 8: GREETER / MODO STEAMDECK, PERFIL NVIDIA WAYLAND, FLATPAK Y ARRANQUE
 # ==============================================================================
-echo -e "\n${VERDE}[8/10] Configurando Greeter KineticWE, perfil NVIDIA, Bambu Studio y arranque...${NC}"
+echo -e "\n${VERDE}[8/10] Configurando entorno gráfico, perfil NVIDIA, Bambu Studio y arranque...${NC}"
 
-if command -v kineticwe-setup-greeter &>/dev/null; then
-    yes | kineticwe-setup-greeter || true
+if id greetd &>/dev/null; then
+    GREETD_USER="greetd"
 else
-    mkdir -p /etc/greetd
-    cat << 'EOF' > /etc/greetd/config.toml
+    GREETD_USER="greeter"
+fi
+
+mkdir -p /usr/share/kineticos
+cat << 'EOF' > /usr/share/kineticos/greeter.toml
+[appearance]
+scheme = "Noctalia"
+EOF
+
+cat << EOF > /usr/lib/tmpfiles.d/kinetic-greeter.conf
+d /var/lib/greetd 0755 ${GREETD_USER} ${GREETD_USER} -
+d /var/lib/greetd/.config 0755 ${GREETD_USER} ${GREETD_USER} -
+d /var/lib/greetd/.config/systemd 0755 ${GREETD_USER} ${GREETD_USER} -
+d /var/lib/greetd/.config/systemd/user 0755 ${GREETD_USER} ${GREETD_USER} -
+L+ /var/lib/greetd/.config/systemd/user/xdg-desktop-portal.service - - - - /dev/null
+d /var/lib/noctalia-greeter 0750 ${GREETD_USER} ${GREETD_USER} -
+C /var/lib/noctalia-greeter/greeter.toml 0644 ${GREETD_USER} ${GREETD_USER} - /usr/share/kineticos/greeter.toml
+Z /var/lib/noctalia-greeter - - -
+EOF
+
+systemd-tmpfiles --create /usr/lib/tmpfiles.d/kinetic-greeter.conf || true
+
+mkdir -p /etc/greetd
+
+if [ "$MODO_DECK" = true ]; then
+    echo " -> Configurando arranque en Steam Gaming Mode y cambio a KineticWE..."
+
+    # Permitir a TARGET_USER y al grupo wheel abrir sesión vía greetd IPC sin contraseña
+    PAM_GREETD=""
+    if [ -f /etc/pam.d/greetd ]; then
+        PAM_GREETD="/etc/pam.d/greetd"
+    elif [ -f /usr/lib/pam.d/greetd ]; then
+        cp /usr/lib/pam.d/greetd /etc/pam.d/greetd
+        PAM_GREETD="/etc/pam.d/greetd"
+    fi
+
+    if [ -n "$PAM_GREETD" ] && ! grep -q "pam_succeed_if.so" "$PAM_GREETD"; then
+        sed -i "1i auth       sufficient   pam_succeed_if.so quiet user = ${TARGET_USER}" "$PAM_GREETD"
+        sed -i "2i auth       sufficient   pam_succeed_if.so quiet user ingroup wheel" "$PAM_GREETD"
+    fi
+
+    mkdir -p /etc/kineticos /usr/libexec
+    cat << EOF > /etc/kineticos/deck-session.env
+DECK_USER="${TARGET_USER}"
+SESSION_ARG="steam"
+EOF
+
+    cat << 'EOF' > /usr/libexec/kineticos-autologin-greeter
+#!/usr/bin/env python3
+import json
+import os
+import pwd
+import socket
+import struct
+import sys
+
+DECK_USER = ""
+if os.path.exists("/etc/kineticos/deck-session.env"):
+    with open("/etc/kineticos/deck-session.env", "r") as f:
+        for line in f:
+            if line.startswith("DECK_USER="):
+                DECK_USER = line.split("=", 1)[1].strip().strip('"').strip("'")
+                break
+
+if not DECK_USER:
+    for entry in sorted(pwd.getpwall(), key=lambda u: u.pw_uid):
+        if 1000 <= entry.pw_uid < 60000 and not entry.pw_shell.endswith(("nologin", "false")):
+            DECK_USER = entry.pw_name
+            break
+
+if not DECK_USER:
+    sys.stderr.write("kineticos-autologin-greeter: no se encontró ningún usuario humano (UID 1000-59999).\n")
+    sys.exit(1)
+
+def send(sock, msg):
+    payload = json.dumps(msg).encode("utf-8")
+    sock.sendall(struct.pack("=I", len(payload)) + payload)
+    raw_len = sock.recv(4)
+    if not raw_len:
+        return {}
+    length = struct.unpack("=I", raw_len)[0]
+    return json.loads(sock.recv(length).decode("utf-8"))
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(os.environ["GREETD_SOCK"])
+res = send(s, {"type": "create_session", "username": DECK_USER})
+while res.get("type") == "auth_message":
+    res = send(s, {"type": "post_auth_message_response"})
+if res.get("type") == "error":
+    sys.stderr.write(f"greetd create_session error: {res}\n")
+    sys.exit(1)
+res = send(s, {"type": "start_session", "cmd": ["/usr/libexec/kineticos-session-launcher"], "env": []})
+s.close()
+if res.get("type") == "error":
+    sys.stderr.write(f"greetd start_session error: {res}\n")
+    sys.exit(1)
+EOF
+    chmod 755 /usr/libexec/kineticos-autologin-greeter
+
+    DESKTOP_EXEC="/usr/bin/start-kineticwe"
+    if [ -f /usr/share/wayland-sessions/KineticWE.desktop ]; then
+        EXEC_LINE=$(grep -m1 '^Exec=' /usr/share/wayland-sessions/KineticWE.desktop | cut -d= -f2- || true)
+        [ -n "$EXEC_LINE" ] && DESKTOP_EXEC="$EXEC_LINE"
+    fi
+
+    cat << EOF > /usr/libexec/kineticos-session-launcher
+#!/usr/bin/env bash
+set -euo pipefail
+
+SESSION_ARG="steam"
+if [ -f /etc/kineticos/deck-session.env ]; then
+    # shellcheck source=/dev/null
+    source /etc/kineticos/deck-session.env
+fi
+
+# 1. Limpiar restos y variables de sesión gráfica anterior antes de arrancar Gamescope
+systemctl --user stop xdg-desktop-portal-kwe.service kineticwe-shell.service gamescope-session.target gamescope-session-plus@steam.service gamescope-session-plus@ogui-steam.service 2>/dev/null || true
+systemctl --user reset-failed xdg-desktop-portal-kwe.service kineticwe-shell.service gamescope-session.target gamescope-session-plus@steam.service gamescope-session-plus@ogui-steam.service 2>/dev/null || true
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_DESKTOP_PORTAL_DIR 2>/dev/null || true
+
+# 2. Arranca Steam Gaming Mode; al pulsar "Cambiar al escritorio" este comando termina limpiamente
+if [ -x /usr/bin/start-gamescope-session ]; then
+    /usr/bin/start-gamescope-session || true
+elif [ -x /usr/bin/gamescope-session-plus ]; then
+    /usr/bin/gamescope-session-plus "\${SESSION_ARG}" || true
+fi
+
+# 3. Limpiar variables antes de abrir KineticWE y esperar a que gamescope cierre
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_DESKTOP_PORTAL_DIR 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    pgrep -x gamescope >/dev/null || break
+    sleep 0.1
+done
+
+# 4. Entra directo al escritorio KineticWE sin pasar por login ni greeter
+exec ${DESKTOP_EXEC}
+EOF
+    chmod 755 /usr/libexec/kineticos-session-launcher
+
+    cat << EOF > /etc/greetd/config.toml
+[terminal]
+vt = 2
+
+[default_session]
+command = "/usr/libexec/kineticos-autologin-greeter"
+user = "${GREETD_USER}"
+EOF
+
+    cat << 'EOF' > /etc/systemd/system/kineticos-enter-gamemode.service
+[Unit]
+Description=Cambiar a Steam Gaming Mode (sesión única en greetd)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop greetd.service
+ExecStart=/bin/sleep 0.5
+ExecStart=/usr/bin/systemctl start greetd.service
+EOF
+
+    cat << 'EOF' > /usr/libexec/ir-a-gamemode
+#!/usr/bin/env bash
+exec /usr/bin/sudo -n /usr/bin/systemctl start --no-block kineticos-enter-gamemode.service
+EOF
+    chmod 755 /usr/libexec/ir-a-gamemode
+
+    mkdir -p /etc/sudoers.d
+    cat << EOF > /etc/sudoers.d/kineticos-gamemode
+%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block kineticos-enter-gamemode.service
+${TARGET_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block kineticos-enter-gamemode.service
+EOF
+    chmod 440 /etc/sudoers.d/kineticos-gamemode
+
+    mkdir -p /etc/polkit-1/rules.d
+    cat << 'EOF' > /etc/polkit-1/rules.d/50-kineticos-gamemode.rules
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "kineticos-enter-gamemode.service" &&
+        subject.isInGroup("wheel") &&
+        subject.local) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+
+    cat << 'EOF' > /usr/share/applications/volver-a-gamemode.desktop
+[Desktop Entry]
+Name=Volver al Modo Juego
+Name[en]=Return to Gaming Mode
+Comment=Entrar en Steam Gaming Mode nativo sin reiniciar
+Comment[en]=Enter native Steam Gaming Mode without rebooting
+Exec=/usr/libexec/ir-a-gamemode
+Icon=input-gaming
+Terminal=false
+Type=Application
+Categories=Game;System;
+EOF
+
+    for cfg_noctalia in \
+        "/etc/skel/.config/noctalia-kwe/noctalia-config.toml" \
+        "$USER_HOME/.config/noctalia-kwe/noctalia-config.toml"; do
+        if [ -f "$cfg_noctalia" ] && grep -q '"dev.kineticwe.Settings"' "$cfg_noctalia" && ! grep -q '"volver-a-gamemode"' "$cfg_noctalia"; then
+            sed -i 's/"dev.kineticwe.Settings"/"dev.kineticwe.Settings",\n    "volver-a-gamemode"/' "$cfg_noctalia"
+            python3 -c "import tomllib, sys; tomllib.load(open(sys.argv[1], 'rb'))" "$cfg_noctalia" || true
+        fi
+    done
+    [ -d "$USER_HOME/.config/noctalia-kwe" ] && chown -R "$TARGET_USER:$USER_GROUP" "$USER_HOME/.config/noctalia-kwe"
+else
+    if command -v kineticwe-setup-greeter &>/dev/null; then
+        (yes || true) | kineticwe-setup-greeter || true
+    else
+        cat << EOF > /etc/greetd/config.toml
 [terminal]
 vt = 2
 
 [default_session]
 command = "/usr/bin/noctalia-greeter-session -- --session KineticWE"
-user = "greetd"
+user = "${GREETD_USER}"
 EOF
-    systemctl enable greetd.service
+    fi
 fi
 
-systemctl disable sddm.service gdm.service 2>/dev/null || true
+systemctl disable sddm.service gdm.service plasmalogin.service plasma-login-manager.service 2>/dev/null || true
 systemctl set-default graphical.target
+systemctl enable greetd.service
 
 if [ "$INSTALAR_NVIDIA" = true ]; then
     echo " -> Aplicando perfil NVIDIA Wayland para KineticWE y Noctalia..."
@@ -970,33 +1349,51 @@ if [ "$INSTALAR_NVIDIA" = true ]; then
 }
 EOF
     chmod 644 /etc/nvidia/nvidia-application-profiles-rc.d/50-limit-free-buffer-pool-in-wayland-compositors.json
+else
+    echo " -> Sin GPU NVIDIA: no se instalan drivers propietarios."
 fi
 
 echo " -> Instalando Bambu Studio y sincronizando Flatpak..."
 flatpak install -y flathub com.bambulab.BambuStudio
 flatpak update -y
 
-KERNEL_ARGS="split_lock_detect=off"
+KERNEL_ARGS="plymouth.enable=0 split_lock_detect=off"
 if [ "$INSTALAR_NVIDIA" = true ]; then
     KERNEL_ARGS="$KERNEL_ARGS nvidia_drm.modeset=1 nvidia_drm.fbdev=1"
 fi
+if [ "$MODO_DECK" = true ]; then
+    KERNEL_ARGS="$KERNEL_ARGS rcutree.enable_rcu_lazy=1"
+fi
 
+SYSTEMD_BOOT_DIR=""
 if [ -d "/boot/loader/entries" ]; then
-    echo " -> Configurando parámetros en systemd-boot..."
-    for entry in /boot/loader/entries/*.conf; do
+    SYSTEMD_BOOT_DIR="/boot/loader/entries"
+elif [ -d "/efi/loader/entries" ]; then
+    SYSTEMD_BOOT_DIR="/efi/loader/entries"
+fi
+
+if [ -n "$SYSTEMD_BOOT_DIR" ]; then
+    echo " -> Configurando parámetros en systemd-boot ($SYSTEMD_BOOT_DIR)..."
+    for entry in "$SYSTEMD_BOOT_DIR"/*.conf; do
         [ -e "$entry" ] || continue
         for arg in $KERNEL_ARGS; do
-            if ! grep -q "$arg" "$entry"; then
+            if ! grep -qE "(^|[[:space:]])${arg//./\\.}([[:space:]]|$)" "$entry"; then
                 sed -i "/^options / s/$/ $arg/" "$entry"
             fi
         done
     done
 elif [ -f "/etc/default/grub" ]; then
     echo " -> Configurando parámetros en GRUB..."
-    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
-    if ! grep -q "split_lock_detect=off" /etc/default/grub; then
-        sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/GRUB_CMDLINE_LINUX_DEFAULT=\"$KERNEL_ARGS /" /etc/default/grub
+    if grep -q '^GRUB_TIMEOUT=' /etc/default/grub; then
+        sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' /etc/default/grub
+    else
+        echo 'GRUB_TIMEOUT=2' >> /etc/default/grub
     fi
+    for arg in $KERNEL_ARGS; do
+        if ! grep -qE "(^|[[:space:]\"])${arg//./\\.}([[:space:]\"]|$)" /etc/default/grub; then
+            sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/GRUB_CMDLINE_LINUX_DEFAULT=\"$arg /" /etc/default/grub
+        fi
+    done
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
@@ -1019,8 +1416,9 @@ fi
 
 mkdir -p /usr/local/sbin /usr/local/bin
 
-echo " -> Creando script de actualización manual en /usr/local/sbin/actualizar-luciole..."
-cat << 'EOF' > /usr/local/sbin/actualizar-luciole
+if [ -f "/usr/local/share/luciole.commit" ]; then
+    echo " -> Creando script de actualización manual en /usr/local/sbin/actualizar-luciole..."
+    cat << 'EOF' > /usr/local/sbin/actualizar-luciole
 #!/bin/bash
 
 if [ "$EUID" -ne 0 ]; then
@@ -1060,9 +1458,9 @@ rm -rf "$BUILD_DIR"
 echo "=== Luciole actualizado con éxito a ${NEW_COMMIT:0:7} ==="
 EOF
 
-chmod +x /usr/local/sbin/actualizar-luciole
-[ /usr/local/sbin/actualizar-luciole -ef /usr/local/bin/actualizar-luciole ] || ln -sf /usr/local/sbin/actualizar-luciole /usr/local/bin/actualizar-luciole
-
+    chmod +x /usr/local/sbin/actualizar-luciole
+    [ /usr/local/sbin/actualizar-luciole -ef /usr/local/bin/actualizar-luciole ] || ln -sf /usr/local/sbin/actualizar-luciole /usr/local/bin/actualizar-luciole
+fi
 
 cat << 'EOF' > /usr/local/sbin/mantenimiento
 #!/bin/bash
@@ -1075,7 +1473,6 @@ fi
 
 set -e
 
-# Detectar sistema operativo (fedora o arch)
 source /etc/os-release
 
 echo "=== Iniciando mantenimiento del sistema ($NAME) ==="
@@ -1093,7 +1490,6 @@ if [[ "$ID" == "fedora" ]]; then
     dnf autoremove -y
     dnf clean all
 
-    # Comprobar si hay un kernel nuevo pendiente (código 100 = hay actualizaciones)
     set +e
     dnf check-update "kernel-cachyos*" >/dev/null 2>&1
     KERNEL_UPDATE=$?
@@ -1111,11 +1507,10 @@ elif [[ "$ID" == "arch" ]]; then
     echo "-> 1. Sincronizando bases de datos..."
     pacman -Sy
 
-    # Comprobar si linux-cachyos tiene actualización antes de actualizar el resto
     KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
 
     echo "-> 2. Actualizando paquetes generales (excluyendo kernel y drivers NVIDIA)..."
-    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,opencl-nvidia,lib32-opencl-nvidia"
+    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,nvidia-settings,libxnvctrl,opencl-nvidia,lib32-opencl-nvidia,linux-cachyos-nvidia-580xx,nvidia-580xx-utils,lib32-nvidia-580xx-utils,nvidia-580xx-settings,libxnvctrl-580xx,opencl-nvidia-580xx,lib32-opencl-nvidia-580xx"
 
     echo "-> 3. Actualizando Flatpaks..."
     flatpak update -y
@@ -1132,7 +1527,7 @@ elif [[ "$ID" == "arch" ]]; then
         echo -e "\n   \e[1;32msudo pacman -Syu\e[0m"
         echo -e "\e[1;33m========================================================\e[0m\n"
     fi
-        # Comprobar si hay nueva versión de Luciole en GitHub (solo si está compilado localmente)
+
     if [ -f "/usr/local/share/luciole.commit" ]; then
         LOCAL_LUCIOLE=$(cat /usr/local/share/luciole.commit 2>/dev/null || true)
         REMOTE_LUCIOLE=$(git ls-remote https://github.com/noctalia-dev/luciole.git HEAD 2>/dev/null | awk '{print $1}' || true)
@@ -1163,4 +1558,5 @@ systemd-analyze blame | head -n 10 || true
 echo -e "\n${AZUL}=====================================================${NC}"
 echo -e "            PROCESO DE CARGA TERMINADO               "
 echo -e "${AZUL}=====================================================${NC}"
+echo -e "Edición aplicada: ${VERDE}${EDICION_TEXTO}${NC}"
 echo -e "${VERDE}Todo listo. Reinicia el equipo con: sudo reboot${NC}"
