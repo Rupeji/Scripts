@@ -1314,7 +1314,7 @@ if [[ "$ID" == "fedora" ]]; then
         echo -e "\n\e[1;33m========================================================\e[0m"
         echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
         echo -e " Instálalo ejecutando este comando y espera a que termine:"
-        echo -e "\n   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\"\e[0m"
+        echo -e "\n   \e[1;32msudo dnf upgrade -v -y \"kernel-cachyos*\"\e[0m"
         echo -e "\e[1;33m========================================================\e[0m\n"
     fi
 fi
