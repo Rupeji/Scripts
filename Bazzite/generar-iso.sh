@@ -28,9 +28,9 @@ fi
 TARGET_USER="${SUDO_USER:-$USER}"
 TARGET_GROUP="$(id -gn "$TARGET_USER" 2>/dev/null || echo "$TARGET_USER")"
 
-TITANOBOA_URL="https://github.com"
+TITANOBOA_URL="https://.com/ublue-os/titanoboa.git"
 TITANOBOA_DIR="/var/tmp/titanoboa-cache"
-REPO_GITHUB_URL="https://github.com"
+REPO__URL="https://.com/Rupeji/bazzite-kinetic.git"
 TMP_CTX=""
 CURRENT_PREP_TAG=""
 
