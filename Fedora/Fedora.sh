@@ -1303,7 +1303,6 @@ if [[ "$ID" == "fedora" ]]; then
     OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
     [ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
     dnf autoremove -y
-    dnf clean all
 
     set +e
     dnf check-update "kernel-cachyos*" >/dev/null 2>&1
@@ -1313,11 +1312,27 @@ if [[ "$ID" == "fedora" ]]; then
     if [ "$KERNEL_UPDATE" -eq 100 ]; then
         echo -e "\n\e[1;33m========================================================\e[0m"
         echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
-        echo -e " Instálalo con progreso detallado ejecutando:\n"
-        echo -e "   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\" & tail -f /var/log/dnf5.log | grep --line-buffered -v \"DEBUG\" & wait \$!\e[0m"
-        echo -e "\n (Cuando veas 'Building and installing nvidia-kmod', espera 2-4 min)"
-        echo -e "\e[1;33m========================================================\e[0m\n"
+        echo -e "\e[1;33m========================================================\e[0m"
+        read -rp "¿Quieres instalarlo y compilar NVIDIA ahora? [s/N]: " RESPUESTA
+
+        if [[ "$RESPUESTA" =~ ^[sS]$ ]]; then
+            echo -e "\n-> Instalando paquetes del kernel CachyOS..."
+            dnf upgrade -y --setopt=tsflags=noscripts "kernel-cachyos*"
+
+            NEW_KVER=$(rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-cachyos-core | sort -V | tail -n 1)
+
+            echo "-> Compilando módulo NVIDIA para $NEW_KVER..."
+            akmods --force --kernels "$NEW_KVER"
+
+            echo "-> Generando imagen de arranque y actualizando GRUB..."
+            kernel-install add "$NEW_KVER" "/lib/modules/$NEW_KVER/vmlinuz"
+
+            echo -e "\n\e[1;32m[OK] Kernel $NEW_KVER y driver NVIDIA listos. Reinicia cuando quieras.\e[0m\n"
+        else
+            echo -e "\n\e[36m[INFO]\e[0m Instalación del kernel pospuesta. Te volverá a avisar la próxima vez.\n"
+        fi
     fi
+
     dnf clean all
 fi
 
