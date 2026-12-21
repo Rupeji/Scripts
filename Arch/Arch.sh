@@ -1477,40 +1477,30 @@ source /etc/os-release
 
 echo "=== Iniciando mantenimiento del sistema ($NAME) ==="
 
-if [[ "$ID" == "fedora" ]]; then
-    echo "-> 1. Actualizando paquetes generales (excluyendo kernel)..."
-    dnf upgrade --refresh -y --exclude="kernel-cachyos*"
-
-    echo "-> 2. Actualizando Flatpaks..."
-    flatpak update -y
-
-    echo "-> 3. Limpiando kernels antiguos y paquetes huérfanos..."
-    OLD_KERNELS=$(dnf repoquery --installonly --latest-limit=-2 -q)
-    [ -n "$OLD_KERNELS" ] && dnf remove -y $OLD_KERNELS || true
-    dnf autoremove -y
-    dnf clean all
-
-    set +e
-    dnf check-update "kernel-cachyos*" >/dev/null 2>&1
-    KERNEL_UPDATE=$?
-    set -e
-
-    if [ "$KERNEL_UPDATE" -eq 100 ]; then
-        echo -e "\n\e[1;33m========================================================\e[0m"
-        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
-        echo -e " Instálalo ejecutando este comando y espera a que termine:"
-        echo -e "\n   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\"\e[0m"
-        echo -e "\e[1;33m========================================================\e[0m\n"
-    fi
-
-elif [[ "$ID" == "arch" ]]; then
+if [[ "$ID" == "arch" ]]; then
     echo "-> 1. Sincronizando bases de datos..."
     pacman -Sy
 
     KERNEL_PENDING=$(pacman -Qu linux-cachyos 2>/dev/null || true)
 
-    echo "-> 2. Actualizando paquetes generales (excluyendo kernel y drivers NVIDIA)..."
-    pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,nvidia-settings,libxnvctrl,opencl-nvidia,lib32-opencl-nvidia,linux-cachyos-nvidia-580xx,nvidia-580xx-utils,lib32-nvidia-580xx-utils,nvidia-580xx-settings,libxnvctrl-580xx,opencl-nvidia-580xx,lib32-opencl-nvidia-580xx"
+    if [ -n "$KERNEL_PENDING" ]; then
+        echo -e "\n\e[1;33m========================================================\e[0m"
+        echo -e "\e[1;33m [!] Hay un nuevo kernel de CachyOS disponible.\e[0m"
+        echo -e "\e[1;33m========================================================\e[0m"
+        read -rp "¿Quieres actualizar todo el sistema (incluyendo kernel y NVIDIA) ahora? [s/N]: " RESPUESTA
+
+        if [[ "$RESPUESTA" =~ ^[sS]$ ]]; then
+            echo -e "\n-> Actualizando sistema completo, kernel CachyOS y drivers NVIDIA..."
+            pacman -Su --noconfirm
+        else
+            echo -e "\n-> Actualizando paquetes generales (excluyendo kernel y NVIDIA)..."
+            pacman -Su --noconfirm --ignore="linux-cachyos,linux-cachyos-headers,linux-cachyos-nvidia-open,nvidia-utils,lib32-nvidia-utils,nvidia-settings,libxnvctrl,opencl-nvidia,lib32-opencl-nvidia,linux-cachyos-nvidia-580xx,nvidia-580xx-utils,lib32-nvidia-580xx-utils,nvidia-580xx-settings,libxnvctrl-580xx,opencl-nvidia-580xx,lib32-opencl-nvidia-580xx"
+            echo -e "\e[36m[INFO]\e[0m Actualización del kernel pospuesta. Ejecuta 'sudo mantenimiento' y di 's' cuando quieras aplicarla.\n"
+        fi
+    else
+        echo "-> 2. Actualizando paquetes del sistema..."
+        pacman -Su --noconfirm
+    fi
 
     echo "-> 3. Actualizando Flatpaks..."
     flatpak update -y
@@ -1519,14 +1509,6 @@ elif [[ "$ID" == "arch" ]]; then
     ORPHANS=$(pacman -Qdtq || true)
     [ -n "$ORPHANS" ] && pacman -Rns --noconfirm $ORPHANS
     pacman -Sc --noconfirm
-
-    if [ -n "$KERNEL_PENDING" ]; then
-        echo -e "\n\e[1;33m========================================================\e[0m"
-        echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
-        echo -e " Instálalo ejecutando este comando y espera a que termine:"
-        echo -e "\n   \e[1;32msudo pacman -Syu\e[0m"
-        echo -e "\e[1;33m========================================================\e[0m\n"
-    fi
 
     if [ -f "/usr/local/share/luciole.commit" ]; then
         LOCAL_LUCIOLE=$(cat /usr/local/share/luciole.commit 2>/dev/null || true)
