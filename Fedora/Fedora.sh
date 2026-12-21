@@ -426,7 +426,7 @@ dnf5 install -y \
     NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
     bluez pciutils usbutils \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter 7zip git tar curl \
-    xdg-user-dirs policycoreutils-python-utils
+    xdg-user-dirs cava policycoreutils-python-utils
 
 # Instalar luciole-git omitiendo el chequeo GPG si su firma en COPR falla en fc45
 dnf5 install -y --nogpgcheck luciole-git
