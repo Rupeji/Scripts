@@ -1313,11 +1313,12 @@ if [[ "$ID" == "fedora" ]]; then
     if [ "$KERNEL_UPDATE" -eq 100 ]; then
         echo -e "\n\e[1;33m========================================================\e[0m"
         echo -e "\e[1;33m [!] ¡EH! Tienes un nuevo kernel de CachyOS disponible.\e[0m"
-        echo -e " Instálalo ejecutando este comando y espera a que termine:"
-        echo -e "\n   \e[1;32m sudo dnf --setopt=rpmverbosity=debug upgrade -y \"kernel-cachyos*\"\e[0m"
-        echo -e "\n   \e[1;32m tail -f /var/log/dnf5.log \e[0m"
+        echo -e " Instálalo con progreso detallado ejecutando:\n"
+        echo -e "   \e[1;32msudo dnf upgrade -y \"kernel-cachyos*\" & tail -f /var/log/dnf5.log | grep --line-buffered -v \"DEBUG\" & wait \$!\e[0m"
+        echo -e "\n (Cuando veas 'Building and installing nvidia-kmod', espera 2-4 min)"
         echo -e "\e[1;33m========================================================\e[0m\n"
     fi
+    dnf clean all
 fi
 
 echo "=== Mantenimiento completado con éxito ==="
