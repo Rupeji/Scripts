@@ -473,8 +473,9 @@ if git clone --depth 1 "$URL_KINETIC" "$DIR_TMP_KINETIC"; then
         [ -d "$DIR_DOTFILES_ORIGEN/kitty" ] && cp -r "$DIR_DOTFILES_ORIGEN/kitty"/. /etc/skel/.config/kitty/ 2>/dev/null || true
         [ -f "$DIR_DOTFILES_ORIGEN/fish/config.fish" ] && cp "$DIR_DOTFILES_ORIGEN/fish/config.fish" /etc/skel/.config/fish/config.fish
         [ -f "$DIR_DOTFILES_ORIGEN/starship/starship.toml" ] && cp "$DIR_DOTFILES_ORIGEN/starship/starship.toml" /etc/skel/.config/starship.toml
-
-        for dir in kineticwe niri noctalia-kwe luciole gtk-3.0 gtk-4.0 qt5ct qt6ct; do
+        [ -f "$DIR_DOTFILES_ORIGEN/mimeapps.list" ] && cp "$DIR_DOTFILES_ORIGEN/mimeapps.list" /etc/skel/.config/mimeapps.list
+        
+        for dir in kineticwe niri noctalia-kwe luciole gtk-3.0 gtk-4.0 qt5ct qt6ct xdg-desktop-portal; do
             if [ -d "$DIR_DOTFILES_ORIGEN/$dir" ]; then
                 cp -r "$DIR_DOTFILES_ORIGEN/$dir"/. "/etc/skel/.config/$dir/" 2>/dev/null || true
             fi
