@@ -422,7 +422,7 @@ dnf5 makecache --refresh
 
 dnf5 install -y \
     kineticwe kineticwe-greeter \
-    qt5ct qt6ct \
+    qt5ct qt6ct socat \
     NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
     bluez pciutils usbutils haruna \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter 7zip git tar curl \
