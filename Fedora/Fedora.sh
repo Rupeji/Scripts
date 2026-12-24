@@ -424,7 +424,7 @@ dnf5 install -y \
     kineticwe kineticwe-greeter \
     qt5ct qt6ct \
     NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant iw wireless-regdb \
-    bluez pciutils usbutils \
+    bluez pciutils usbutils haruna \
     firefox fastfetch kitty fish loupe gnome-text-editor mediawriter 7zip git tar curl \
     xdg-user-dirs cava policycoreutils-python-utils
 
