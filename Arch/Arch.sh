@@ -502,7 +502,7 @@ echo -e "\n${VERDE}[3/10] Instalando KineticWE, Wi-Fi, audio PipeWire y utilidad
 pacman -S --noconfirm --needed kineticwe-keyring
 pacman -S --noconfirm --needed \
     kineticwe kineticwe-greeter \
-    qt5ct qt6ct haruna yt-dlp \
+    qt5ct qt6ct haruna yt-dlp cava socat \
     networkmanager wpa_supplicant iw wireless-regdb pciutils usbutils \
     firefox fastfetch kitty fish loupe gnome-text-editor \
     xdg-user-dirs xdg-desktop-portal-gtk \
